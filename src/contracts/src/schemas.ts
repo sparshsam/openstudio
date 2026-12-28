@@ -214,6 +214,7 @@ export type Budget = Static<typeof BudgetSchema>;
 export const LedgerEntrySchema = Type.Object({
   id: Id,
   runId: Type.Optional(Id),
+  taskId: Type.Optional(Id),
   agentId: Id,
   workspaceId: Type.Optional(Id),
   providerProfileId: Type.Optional(Type.String()),
