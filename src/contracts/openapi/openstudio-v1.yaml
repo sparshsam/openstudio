@@ -1,0 +1,191 @@
+openapi: 3.1.0
+info:
+  title: OpenStudio Local API
+  version: 1.0.0
+  description: |
+    Loopback-only API for the OpenStudio local orchestration daemon.
+    Authentication: pairing code -> HttpOnly session cookie (web), or Bearer device token (CLI/Tauri).
+    Cookie-authenticated mutations require the `x-openstudio-csrf: 1` header.
+    The daemon binds 127.0.0.1 / ::1 only. The hosted website never connects to this API.
+servers:
+  - url: http://127.0.0.1:{port}
+    variables:
+      port:
+        default: "4319"
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+paths:
+  /v1/health:
+    get:
+      summary: Liveness and identity
+      security: []
+      responses:
+        "200": { description: Healthy }
+  /v1/auth/pair:
+    post:
+      summary: Exchange a one-time pairing code for a session cookie
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties: { code: { type: string } }
+      responses:
+        "200": { description: Paired, Set-Cookie issued }
+        "401": { description: Invalid or expired code }
+  /v1/auth/session:
+    get:
+      summary: Current session info
+      responses:
+        "200": { description: Session }
+    delete:
+      summary: Revoke current session
+      responses:
+        "204": { description: Revoked }
+  /v1/control/halt:
+    post:
+      summary: Emergency stop — halts all runs, kills process trees, auto-denies approvals
+      responses:
+        "200": { description: Halted }
+  /v1/control/resume:
+    post:
+      summary: Clear halt state (requires human action)
+      responses:
+        "200": { description: Resumed }
+  /v1/control/state:
+    get:
+      summary: Halt state and active run count
+      responses:
+        "200": { description: State }
+  /v1/workspaces:
+    get: { summary: List workspaces, responses: { "200": { description: Workspaces } } }
+    post: { summary: Register a git repository workspace, responses: { "201": { description: Created } } }
+  /v1/workspaces/{id}:
+    get: { summary: Get workspace, responses: { "200": { description: Workspace } } }
+    patch: { summary: Update workspace, responses: { "200": { description: Updated } } }
+    delete: { summary: Remove workspace, responses: { "204": { description: Removed } } }
+  /v1/agents:
+    get: { summary: List agents, responses: { "200": { description: Agents } } }
+    post: { summary: Create agent, responses: { "201": { description: Created } } }
+  /v1/agents/{id}:
+    get: { summary: Get agent, responses: { "200": { description: Agent } } }
+    patch: { summary: Update agent, responses: { "200": { description: Updated } } }
+    delete: { summary: Delete agent, responses: { "204": { description: Deleted } } }
+  /v1/agents/{id}/archive:
+    post: { summary: Archive agent, responses: { "200": { description: Archived } } }
+  /v1/agents/{id}/messages:
+    post: { summary: Send a message to a live agent session, responses: { "200": { description: Delivered } } }
+  /v1/agent-templates:
+    get: { summary: List role templates, responses: { "200": { description: Templates } } }
+  /v1/tasks:
+    get: { summary: List tasks, responses: { "200": { description: Tasks } } }
+    post: { summary: Create task (validates dependency DAG), responses: { "201": { description: Created } } }
+  /v1/tasks/{id}:
+    get: { summary: Get task, responses: { "200": { description: Task } } }
+    patch: { summary: Update task, responses: { "200": { description: Updated } } }
+  /v1/tasks/{id}/assign:
+    post: { summary: Assign task to agent, responses: { "200": { description: Assigned } } }
+  /v1/tasks/{id}/cancel:
+    post: { summary: Cancel task, responses: { "200": { description: Cancelled } } }
+  /v1/runs:
+    get: { summary: List runs, responses: { "200": { description: Runs } } }
+    post: { summary: Start a run for a task, responses: { "201": { description: Started } } }
+  /v1/runs/{id}:
+    get: { summary: Get run, responses: { "200": { description: Run } } }
+  /v1/runs/{id}/stop:
+    post: { summary: Stop run (kill process tree), responses: { "200": { description: Stopped } } }
+  /v1/runs/{id}/complete:
+    post: { summary: Operator marks a run complete, responses: { "200": { description: Completed } } }
+  /v1/sessions:
+    get: { summary: List sessions, responses: { "200": { description: Sessions } } }
+  /v1/sessions/{id}:
+    get: { summary: Get session, responses: { "200": { description: Session } } }
+  /v1/sessions/{id}/stop:
+    post: { summary: Stop session, responses: { "200": { description: Stopped } } }
+  /v1/sessions/{id}/resume:
+    post: { summary: Resume a recoverable/interrupted session, responses: { "200": { description: Resumed } } }
+  /v1/approvals:
+    get: { summary: List approvals, responses: { "200": { description: Approvals } } }
+  /v1/approvals/{id}/decide:
+    post:
+      summary: Approve or deny an approval
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [decision], properties: { decision: { enum: [approve, deny] }, note: { type: string } } }
+      responses:
+        "200": { description: Decided }
+  /v1/policies:
+    get: { summary: List policies, responses: { "200": { description: Policies } } }
+    post: { summary: Create policy, responses: { "201": { description: Created } } }
+  /v1/policies/{id}:
+    patch: { summary: Update policy, responses: { "200": { description: Updated } } }
+    delete: { summary: Delete policy, responses: { "204": { description: Deleted } } }
+  /v1/budgets:
+    get: { summary: List budgets, responses: { "200": { description: Budgets } } }
+    post: { summary: Create budget, responses: { "201": { description: Created } } }
+  /v1/budgets/{id}:
+    patch: { summary: Update budget, responses: { "200": { description: Updated } } }
+    delete: { summary: Delete budget, responses: { "204": { description: Deleted } } }
+  /v1/ledger:
+    get: { summary: List ledger entries, responses: { "200": { description: Ledger } } }
+  /v1/ledger/summary:
+    get: { summary: Aggregate spend by agent/workspace/day, responses: { "200": { description: Summary } } }
+  /v1/knowledge:
+    get: { summary: List knowledge entries, responses: { "200": { description: Knowledge } } }
+    post: { summary: Create knowledge entry, responses: { "201": { description: Created } } }
+  /v1/knowledge/{id}:
+    patch: { summary: Update knowledge entry, responses: { "200": { description: Updated } } }
+    delete: { summary: Delete knowledge entry, responses: { "204": { description: Deleted } } }
+  /v1/providers:
+    get: { summary: List provider profiles, responses: { "200": { description: Providers } } }
+    post: { summary: Create provider profile, responses: { "201": { description: Created } } }
+  /v1/providers/{id}:
+    patch: { summary: Update provider profile, responses: { "200": { description: Updated } } }
+    delete: { summary: Delete provider profile, responses: { "204": { description: Deleted } } }
+  /v1/vault/secrets/{ref}:
+    put: { summary: Store a secret (write-only), responses: { "204": { description: Stored } } }
+    delete: { summary: Delete a secret, responses: { "204": { description: Deleted } } }
+  /v1/vault/secrets:
+    get: { summary: List secret metadata (ref, last4, timestamps — never values), responses: { "200": { description: Metadata } } }
+  /v1/vault/unlock:
+    post: { summary: Unlock or initialize the vault with a passphrase, responses: { "200": { description: Unlocked } } }
+  /v1/adapters:
+    get: { summary: List adapters with probe results, responses: { "200": { description: Adapters } } }
+  /v1/adapters/{id}/probe:
+    post: { summary: Probe an adapter, responses: { "200": { description: Probe result } } }
+  /v1/integrations/{kind}:
+    get: { summary: Get integration config, responses: { "200": { description: Integration } } }
+    put: { summary: Configure integration, responses: { "200": { description: Configured } } }
+    delete: { summary: Disable integration, responses: { "204": { description: Disabled } } }
+  /v1/integrations/{kind}/actions:
+    post: { summary: Request an approval-gated integration action, responses: { "202": { description: Approval requested } } }
+  /v1/layout:
+    get: { summary: Get floor layout, responses: { "200": { description: Layout } } }
+    put: { summary: Update floor layout, responses: { "200": { description: Updated } } }
+  /v1/export:
+    post: { summary: Export user data to a portable directory, responses: { "200": { description: Export path } } }
+  /v1/import:
+    post: { summary: Import a previously exported directory, responses: { "200": { description: Imported } } }
+  /v1/events:
+    get:
+      summary: WebSocket event stream (sinceSeq, topics) — upgrade on ws://127.0.0.1:{port}/v1/events
+      responses:
+        "101": { description: Switching Protocols }
+  /v1/terminals/{sessionId}:
+    get:
+      summary: WebSocket terminal/process stream and input
+      responses:
+        "101": { description: Switching Protocols }
+  /v1/bridge/{tool}:
+    post:
+      summary: Scoped per-run agent bridge endpoint (Bearer bridge token)
+      responses:
+        "200": { description: Tool result }
+components:
+  securitySchemes:
+    cookieAuth: { type: apiKey, in: cookie, name: os_session }
+    bearerAuth: { type: http, scheme: bearer }
