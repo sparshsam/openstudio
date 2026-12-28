@@ -29,6 +29,7 @@ async function post(tool, body) {
 }
 
 async function main() {
+  emit({ type: 'session_handle', handle: `fixture-${process.env.OPENSTUDIO_RUN_ID ?? 'run'}` });
   if (behavior === 'hang') {
     emit({ type: 'assistant_message', text: 'fixture: hanging (ignores SIGTERM)' });
     writeFileSync('fixture-change.txt', 'hanging\n');
@@ -73,9 +74,9 @@ async function main() {
   if (behavior === 'need_approval') {
     emit({ type: 'assistant_message', text: 'fixture: requesting approval' });
     const result = await post('approve', {
-      request: { argv: ['rm', '-rf', 'build'] },
-      summary: 'Run destructive command: rm -rf build',
-      risk: 'high',
+      request: { argv: ['npm', 'install', 'lodash'] },
+      summary: 'Run shell command: npm install lodash',
+      risk: 'medium',
       timeoutMs: 15000,
     });
     emit({ type: 'assistant_message', text: `fixture: approval result ${JSON.stringify(result)}` });

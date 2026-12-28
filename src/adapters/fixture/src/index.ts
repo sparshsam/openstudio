@@ -42,9 +42,13 @@ export function createFixtureAdapter(options: FixtureAdapterOptions = {}): Agent
       return [];
     },
 
+    supportFiles(): string[] {
+      return [AGENT_SCRIPT];
+    },
+
     buildStart(spec: SessionStartSpec, mode: AdapterMode): ProcessSpec {
       return {
-        argv: [process.execPath, AGENT_SCRIPT],
+        argv: [process.execPath, spec.sandboxed ? '/home/agent/agent.mjs' : AGENT_SCRIPT],
         cwd: spec.worktreePath,
         env: baseEnv({ ...bridgeEnv(spec), FIXTURE_BEHAVIOR: behavior }),
         pty: mode === 'interactive' ? { cols: 100, rows: 30 } : null,
@@ -69,6 +73,9 @@ export function createFixtureAdapter(options: FixtureAdapterOptions = {}): Agent
         return [{ type: 'raw_output', data: chunk.data }];
       }
       const type = obj.type;
+      if (type === 'session_handle' && typeof obj.handle === 'string') {
+        return [{ type: 'session_handle', handle: obj.handle }];
+      }
       if (type === 'assistant_message' && typeof obj.text === 'string') {
         return [{ type: 'assistant_message', text: obj.text }];
       }

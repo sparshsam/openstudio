@@ -45,7 +45,8 @@ export function createCodexAdapter(): AgentAdapter {
     },
 
     initialInput(spec: SessionStartSpec): string {
-      return `${promptText(spec)}\r`;
+      // Managed mode passes the prompt as argv; only interactive PTY needs it written to stdin.
+      return spec.mode === 'managed' ? '' : `${promptText(spec)}\r`;
     },
 
     parseOutput(chunk: AdapterOutputChunk): AdapterEvent[] {

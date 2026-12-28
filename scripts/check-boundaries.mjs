@@ -29,7 +29,10 @@ const RULES = {
     'adapters-sdk', 'adapters-claude-code', 'adapters-hermes', 'adapters-codex', 'adapters-fixture',
     'bridge', 'integration-github', 'integration-vercel', 'transport', 'cli',
   ],
-  cli: ['contracts', 'engine', 'daemon', 'transport', 'vault'],
+  cli: [
+    'contracts', 'engine', 'daemon', 'transport', 'vault', 'process-host', 'git-workspace',
+    'adapters-claude-code', 'adapters-hermes', 'adapters-codex',
+  ],
   'ui-kit': [],
   ui: ['contracts', 'ui-kit'],
   desktop: [],

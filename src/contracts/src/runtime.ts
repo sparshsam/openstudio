@@ -114,6 +114,10 @@ export interface SessionStartSpec {
   /** Path to the bridge CLI wrapper as visible inside the run's execution environment. */
   bridgeCliPath?: string;
   resumeHandle?: string;
+  /** Execution mode chosen for this run (managed pipes or interactive PTY). */
+  mode?: AdapterMode;
+  /** True when the run executes inside an OS sandbox (paths must refer to sandbox-visible locations). */
+  sandboxed?: boolean;
 }
 
 export interface AgentAdapter {
@@ -130,6 +134,8 @@ export interface AgentAdapter {
   initialInput?(spec: SessionStartSpec): string;
   /** Host paths (absolute, may contain ~) the harness needs mounted read-write in sandbox. */
   harnessPaths(): string[];
+  /** Additional host files that must be readable inside the sandbox (e.g. fixture scripts). */
+  supportFiles?(): string[];
   /** Extra env required by the harness for the bridge (MCP config file etc.). */
   bridgeEnv?(spec: SessionStartSpec): Record<string, string>;
 }

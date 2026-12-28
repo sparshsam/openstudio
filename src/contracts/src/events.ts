@@ -54,6 +54,8 @@ export const EVENT_TYPES = [
   'workstation.updated',
   'layout.updated',
   'snapshot.commit',
+  'agent.activity',
+  'data.imported',
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
