@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createProcessHost } from '@openstudio/process-host';
+import { OpenStudioError } from '@openstudio/contracts';
+
+const fixture = (name: string) => resolve('tests/fixtures', name);
+
+function waitFor(condition: () => boolean, timeoutMs = 8000): Promise<void> {
+  const start = Date.now();
+  return new Promise((res, rej) => {
+    const tick = () => {
+      if (condition()) return res();
+      if (Date.now() - start > timeoutMs) return rej(new Error('timeout waiting for condition'));
+      setTimeout(tick, 25);
+    };
+    tick();
+  });
+}
+
+describe('process host', () => {
+  const host = createProcessHost();
+
+  it('runs a real PTY process, echoes input and returns exit', async () => {
+    let out = '';
+    let exited = false;
+    const handle = host.spawn({
+      argv: [process.execPath, fixture('echo-agent.mjs')],
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+      pty: { cols: 80, rows: 24 },
+    });
+    handle.onData((d) => (out += d));
+    handle.onExit(() => (exited = true));
+    await waitFor(() => out.includes('ready'));
+    handle.write('hello pty\n');
+    await waitFor(() => out.includes('echo: hello pty'));
+    handle.kill('SIGTERM');
+    await waitFor(() => exited);
+    expect(out).toContain('echo: hello pty');
+  });
+
+  it('runs a pipe process with stdin/stdout', async () => {
+    let out = '';
+    const handle = host.spawn({
+      argv: [process.execPath, fixture('echo-agent.mjs')],
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+      pty: null,
+    });
+    handle.onData((d) => (out += d));
+    await waitFor(() => out.includes('ready'));
+    handle.write('ping\n');
+    await waitFor(() => out.includes('echo: ping'));
+    handle.write('exit\n');
+    await waitFor(() => out.includes('bye'));
+    handle.kill('SIGKILL');
+  });
+
+  it('kills a process tree that ignores SIGTERM (child included)', async () => {
+    let out = '';
+    const handle = host.spawn({
+      argv: [process.execPath, fixture('ignore-term.mjs')],
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+      pty: null,
+    });
+    handle.onData((d) => (out += d));
+    await waitFor(() => out.includes('child'));
+    const parsed = JSON.parse(out.trim().split('\n')[0]) as { pid: number; child: number };
+    expect(host.isAlive(parsed.pid)).toBe(true);
+    expect(host.isAlive(parsed.child)).toBe(true);
+    // Graceful SIGINT/SIGTERM are ignored by the fixture; then escalate to SIGKILL.
+    await host.killTree(parsed.pid, 'SIGINT');
+    await host.killTree(parsed.pid, 'SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(host.isAlive(parsed.pid)).toBe(true);
+    await host.killTree(parsed.pid, 'SIGKILL');
+    await waitFor(() => !host.isAlive(parsed.pid) && !host.isAlive(parsed.child));
+  });
+
+  it('requires explicit opt-in when the sandbox tier is none, and blocks unavailable T1', async () => {
+    const caps = host.capabilities();
+    const specBase = {
+      argv: [process.execPath, '-e', 'process.exit(0)'],
+      cwd: process.cwd(),
+      env: { PATH: process.env.PATH ?? '' },
+      pty: null,
+    };
+    // Requesting T1 on a host without it must throw.
+    if (caps.sandboxTier !== 'linux-namespaces') {
+      expect(() => host.spawn({ ...specBase, sandbox: { tier: 'linux-namespaces' } })).toThrow(OpenStudioError);
+    }
+    // T0 without explicit opt-in always throws.
+    expect(() =>
+      host.spawn({ ...specBase, sandbox: { tier: 'none', allowUnsandboxed: false } }),
+    ).toThrowError(/sandbox/i);
+    // With explicit opt-in it runs.
+    const h = host.spawn({ ...specBase, sandbox: { tier: 'none', allowUnsandboxed: true } });
+    await new Promise<void>((res) => h.onExit(() => res()));
+  });
+
+  it('resolves binaries and samples processes', async () => {
+    expect(await host.which('node')).toBeTruthy();
+    expect(await host.which('definitely-not-a-real-binary-xyz')).toBeNull();
+    const sample = host.sample(process.pid);
+    expect(sample.pid).toBe(process.pid);
+    expect(sample.rssMb).toBeGreaterThan(0);
+  });
+
+  it('sandboxes a real process with bwrap: outside files unreadable, worktree writable', async (ctx) => {
+    const caps = host.capabilities();
+    if (caps.sandboxTier !== 'linux-namespaces') {
+      ctx.skip('bwrap sandbox not available on this host');
+      return;
+    }
+    const root = mkdtempSync(join(tmpdir(), 'os-sbx-'));
+    try {
+      const worktree = join(root, 'worktree');
+      const secretDir = join(root, 'outside');
+      mkdirSync(worktree, { recursive: true });
+      mkdirSync(secretDir, { recursive: true });
+      const marker = join(secretDir, 'marker.txt');
+      writeFileSync(marker, 'TOP-SECRET-MARKER');
+
+      const script = `
+        const fs = require('node:fs');
+        let read = 'blocked';
+        try { const v = fs.readFileSync(process.env.MARKER, 'utf8'); read = v; } catch (e) { read = 'blocked:' + e.code; }
+        let write = 'fail';
+        try { fs.writeFileSync('written-by-sandbox.txt', 'ok'); write = 'ok'; } catch (e) { write = 'fail:' + e.code; }
+        process.stdout.write(JSON.stringify({ read, write }) + '\\n');
+      `;
+      let out = '';
+      const handle = host.spawn({
+        argv: [process.execPath, '-e', script],
+        cwd: worktree,
+        env: { PATH: process.env.PATH ?? '', MARKER: marker },
+        pty: null,
+        sandbox: { tier: 'linux-namespaces', worktreePath: worktree, gitDir: null as unknown as string, harnessPaths: [], allowNetwork: true },
+      });
+      handle.onData((d) => (out += d));
+      await new Promise<void>((res, rej) => {
+        handle.onExit(() => res());
+        setTimeout(() => rej(new Error('sandbox run timeout')), 8000);
+      });
+      const result = JSON.parse(out.trim()) as { read: string; write: string };
+      expect(result.read).toContain('blocked');
+      expect(result.write).toBe('ok');
+      expect(readFileSync(marker, 'utf8')).toBe('TOP-SECRET-MARKER');
+      expect(existsSync(join(worktree, 'written-by-sandbox.txt'))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

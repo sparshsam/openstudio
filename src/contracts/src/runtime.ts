@@ -75,6 +75,7 @@ export interface ProcessHost {
   capabilities(): ProcessHostCapabilities;
   spawn(spec: ProcessSpec): ManagedProcessHandle;
   killTree(pid: number, signal: NodeJS.Signals, opts?: { graceMs?: number }): Promise<void>;
+  isAlive(pid: number): boolean;
   sample(pid: number): ProcessSample;
   which(cmd: string): Promise<string | null>;
 }
