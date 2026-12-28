@@ -63,6 +63,10 @@ export function buildBwrapArgs(spec: SandboxSpec, argv: string[]): string[] {
     const abs = expandHome(p);
     if (existsSync(abs) && statSync(abs)) args.push('--bind', abs, abs);
   }
+  for (const p of spec.readOnlyPaths ?? []) {
+    const abs = expandHome(p);
+    if (existsSync(abs)) args.push('--ro-bind', abs, join(home, basename(abs)));
+  }
 
   args.push('--', ...argv);
   return args;

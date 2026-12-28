@@ -19,6 +19,8 @@ export interface SandboxSpec {
   harnessPaths?: string[];
   /** Extra read-write directories (rare). */
   allowedWritablePaths?: string[];
+  /** Files mounted read-only into the private home (e.g. the agent bridge scripts). */
+  readOnlyPaths?: string[];
   /** False => --unshare-net (no network). Default true (model APIs need network). */
   allowNetwork?: boolean;
   /** Private home directory inside sandbox. */
@@ -107,8 +109,10 @@ export interface SessionStartSpec {
   providerSecrets?: Record<string, string>;
   bridgeToken: string;
   apiBaseUrl: string;
-  /** Absolute path to the MCP bridge server entry script. */
+  /** Command that launches the MCP bridge server inside the run's execution environment. */
   bridgeServerCommand?: { command: string; args: string[] };
+  /** Path to the bridge CLI wrapper as visible inside the run's execution environment. */
+  bridgeCliPath?: string;
   resumeHandle?: string;
 }
 
@@ -122,6 +126,8 @@ export interface AgentAdapter {
   buildResume?(handle: string, spec: SessionStartSpec, mode: AdapterMode): ProcessSpec;
   parseOutput(chunk: AdapterOutputChunk): AdapterEvent[];
   encodeInput?(message: string): string;
+  /** Text written to the process's stdin/PTY immediately after spawn (e.g. initial prompt). */
+  initialInput?(spec: SessionStartSpec): string;
   /** Host paths (absolute, may contain ~) the harness needs mounted read-write in sandbox. */
   harnessPaths(): string[];
   /** Extra env required by the harness for the bridge (MCP config file etc.). */
