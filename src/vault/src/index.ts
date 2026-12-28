@@ -1,2 +1,3 @@
-// @openstudio/vault — implementation arrives in its plan task.
-export {};
+export * from './vault.ts';
+export * from './keychain.ts';
+export * from './crypto.ts';

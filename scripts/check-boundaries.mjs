@@ -12,7 +12,7 @@ const RULES = {
   contracts: [],
   engine: ['contracts'],
   persistence: ['contracts', 'engine'],
-  vault: [],
+  vault: ['contracts'],
   'process-host': ['contracts', 'engine'],
   'git-workspace': ['contracts', 'engine'],
   'adapters/sdk': ['contracts'],
