@@ -44,6 +44,10 @@ export default tseslint.config(
     languageOptions: { globals: nodeGlobals },
   },
   {
+    files: ['src/ui/public/**/*.js'],
+    languageOptions: { globals: { ...nodeGlobals, document: 'readonly', localStorage: 'readonly' } },
+  },
+  {
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': [

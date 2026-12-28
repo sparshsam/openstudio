@@ -425,8 +425,9 @@ export function createTransportServer(options: TransportOptions): TransportHandl
       'cache-control': isSpaFallback || ext === '.html' ? 'no-store' : 'public, max-age=31536000, immutable',
     };
     if (ext === '.html') {
-      headers['content-security-policy'] =
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:* ws://[::1]:*; frame-ancestors 'none'; base-uri 'self'";
+      // WebSocket origins: 'self' covers the page origin; explicit loopback names cover the UI host variants.
+      const wsSources = ["'self'", 'ws://127.0.0.1:*', 'ws://localhost:*'];
+      headers['content-security-policy'] = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ${wsSources.join(' ')}; frame-ancestors 'none'; base-uri 'self'`;
     }
     const data = readFileSync(filePath);
     res.writeHead(200, headers);

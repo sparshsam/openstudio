@@ -95,7 +95,7 @@ export function Ledger({ data, refresh, runAction, notify }: ViewProps) {
                   <div className="grow">
                     <p className="row-title">
                       {budget.scope}
-                      {budget.scopeId ? `:${budget.scopeId.slice(0, 8)}` : ''} · ${budget.window} · ${budget.limitUsd.toFixed(2)}
+                      {budget.scopeId ? `:${budget.scopeId.slice(0, 8)}` : ''} · {budget.window} · ${budget.limitUsd.toFixed(2)}
                     </p>
                     <p className="fine-print">
                       spent ${Number(status?.spentUsd ?? 0).toFixed(4)} ·{' '}

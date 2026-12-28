@@ -13,6 +13,14 @@
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 
+<br>
+
+<p align="center">
+  <img src="assets/hero/hero-dark.png" width="900" alt="OpenStudio studio floor — dark mode" style="border-radius: 12px;">
+</p>
+
+<br>
+
 ---
 
 ## What it is
@@ -20,68 +28,126 @@
 OpenStudio is a local orchestration daemon and a virtual office for directing multiple AI agents — Claude Code, Hermes, Codex and future harnesses — across Kovina projects.
 
 - **Virtual office floor** — every agent has a workstation showing real status, live activity, current task and cost. Nothing is simulated.
-- **Real processes** — agents run as real subprocesses/PTYs in isolated git worktrees, sandboxed with bubblewrap on Linux/WSL by default.
-- **Model-agnostic** — adapters are separate from model provider profiles. Swap Claude Code, Hermes, Codex, OpenRouter, DeepSeek or local models without touching the engine.
-- **Human oversight** — approval gates, permission policies, spending limits, and a reliable global stop that kills every process tree. Fail-closed.
-- **Local-first and private** — everything lives on your machine; loopback-only daemon; no telemetry, no accounts, no cloud service, no subscription.
-- **Crash-safe** — SQLite WAL + event log; after a crash runs are marked interrupted, orphans are terminated, and nothing auto-restarts or spends money without you.
-- **Exportable** — export all user data as portable JSON at any time.
+- **Real processes, real isolation** — agents run as real subprocesses/PTYs in isolated git worktrees, sandboxed with bubblewrap user namespaces on Linux/WSL by default. The vault, data directory, SSH keys and other repositories are not visible inside a run.
+- **Model-agnostic** — harness adapters are separate from model provider profiles (Anthropic, OpenRouter, DeepSeek, OpenAI-compatible, local endpoints). Swapping harness or provider never touches the engine.
+- **Human oversight** — ordered permission policies, approval gates that fail closed, the Call sheet, budget guardrails, and a global Stop that kills every process tree. Agents never get permission-bypass flags.
+- **Task DAG with stacked branches** — dependent tasks branch from their dependency's completed branch; uncommitted work is caught as `needs_commit` and only committed by an approved snapshot commit.
+- **Shared context** — accepted project knowledge and dependency handoffs are assembled into an immutable context bundle for each run.
+- **Local-first and private** — loopback-only daemon with pairing + HttpOnly session cookies, CSRF protection and Origin/Host allowlists; encrypted vault (OS keychain or passphrase); no telemetry, accounts, cloud service or subscription.
+- **Crash-safe** — SQLite WAL + atomic state/event writes; after a crash, orphans are terminated, runs are marked interrupted with truthful recovery options, and nothing auto-restarts or spends money without you.
+- **Exportable** — export all user-meaningful data as portable JSON at any time.
 
 ## Quick start
 
-Requirements: Node.js >= 22, git. On Linux/WSL, install `bubblewrap` for the sandbox (`apt install bubblewrap`).
+Requirements: Node.js >= 22, git. On Linux/WSL install bubblewrap for the sandbox: `sudo apt-get install -y bubblewrap`.
 
 ```bash
 npm install
-npm run build                 # typecheck + boundaries + web UI
-node bin/openstudio.mjs start # starts the local daemon on 127.0.0.1
+npm run build                                              # typecheck + boundaries + web UI
+scripts/doctor.sh                                          # environment check
+OPENSTUDIO_VAULT_PASSPHRASE='choose-a-passphrase' \
+  node bin/openstudio.mjs start --port 4477
 ```
 
-On first start the CLI prints the local URL and a one-time pairing code (or run `openstudio pair` while the daemon is running). Open the URL in your browser, pair, then:
+Open the printed URL, enter the one-time pairing code from the terminal, then:
 
-1. Add a workspace (a local git repository — try a scratch repo first).
-2. Create an agent (role template, adapter, model/provider, permissions, budget).
-3. Create a task, assign the agent, dispatch. Watch the workstation's live terminal.
+1. Register a workspace (a local git repository — try a scratch repo first).
+2. Create an agent (role template, harness adapter, model, workspaces).
+3. Create a task, assign the agent, press **Dispatch**. Watch the workstation's live process stream.
 4. Approvals appear in the Call sheet; **Stop** in the header halts everything.
 
-Use `scripts/dev.sh` to run with the deterministic fixture adapter enabled for a no-cost demo. `scripts/doctor.sh` checks Node, sandbox, keychain and agent CLIs.
+For a no-cost demo with the deterministic fixture adapter (real processes, sandbox, git, bridge and ledger — no model calls): `scripts/dev.sh` or `node bin/openstudio.mjs start --fixture`.
+
+## Gallery
+
+Real captures from the running application (`assets/screenshots/`):
+
+| Studio floor (dark) | Workstation — live run |
+|---|---|
+| ![Floor](assets/screenshots/dark/floor.png) | ![Workstation](assets/screenshots/dark/workstation.png) |
+| **Projects — tasks, runs, knowledge** | **Ledger — costs and budgets** |
+| ![Projects](assets/screenshots/dark/projects.png) | ![Ledger](assets/screenshots/dark/ledger.png) |
+| **Settings — vault, providers, policies, adapters** | **Studio floor (light)** |
+| ![Settings](assets/screenshots/dark/settings.png) | ![Floor light](assets/screenshots/light/floor.png) |
+
+## Under the hood
+
+```
+Clients (web UI now; Tauri desktop, mobile, 3D — scaffolding only)
+        │  HTTP/JSON + WebSocket  · versioned contracts (/v1)
+Transport (loopback server, pairing/session auth, Origin allowlist, CSRF, CSP)
+        │
+Engine (domain, scheduler, policies, approvals, budgets, context, recovery, halt)
+        │  ports
+SQLite · node-pty/bwrap process host · vault · git worktrees · adapters + bridge · integrations
+```
+
+Layers are enforced by `scripts/check-boundaries.mjs`. Contracts (`src/contracts`) are runtime-independent JSON Schema/OpenAPI so components can migrate (for example to Rust) later without touching clients.
+
+- Architecture details: [`docs/Architecture.md`](docs/Architecture.md)
+- Contracts & API: [`docs/Contracts.md`](docs/Contracts.md)
+- Adapters & the agent bridge: [`docs/Adapters.md`](docs/Adapters.md)
+- Security model & limitations: [`docs/Security.md`](docs/Security.md)
+- Operations, recovery & maintenance: [`docs/Operations.md`](docs/Operations.md)
+- Platforms: [`docs/Platforms.md`](docs/Platforms.md) · Testing: [`docs/Testing.md`](docs/Testing.md)
+
+## What's implemented in v0.1.0 — and what isn't
+
+Implemented and tested: local engine + SQLite persistence + migrations, loopback transport with pairing/CSRF/origin controls, CLI, vault, bubblewrap sandbox (T1) with explicit opt-in for unsandboxed T0, process host (PTY + pipes, tree kill, sampling), git worktrees with stacked branches and approval-gated snapshot commits, Claude Code / Hermes / Codex adapters + deterministic fixture adapter, scoped agent bridge (MCP + CLI), approvals/policies/budgets/ledger, knowledge/context bundles, GitHub + Vercel integration clients (approval-gated), recovery and halt, React/Vite UI (Floor, Workstation with xterm.js, Projects, Call sheet, Ledger, Settings, Pairing), real screenshots, static showcase site (`web/`), docs and CI.
+
+Prepared but not implemented (by design, see design §7):
+- **Tauri 2 desktop shell** — scaffolding + architecture notes only (`src/desktop`); the web UI is the desktop-oriented client today.
+- **Mobile client and 3D office** — documentation/scaffolding only (`src/clients`, `src/visualization3d`).
+- **Hosted website** — static showcase in `web/` is prepared but **not deployed**; it never connects to the local daemon.
+- **Real model calls in automated tests** — harness probes (`--version`) and argv/parsing tests run; live runs with real credentials are a manual operator step because they spend money. No external publishing/pushing/deploying is performed automatically.
+
+Honest limitations are listed in [`docs/Security.md`](docs/Security.md) (T0 platforms, bounded budget overshoot, plaintext DB under OS full-disk encryption, WSL keychain fallback, etc.).
 
 ## Design & standards
 
-OpenStudio follows the **Kovina Standards v1.2.0** — Manifesto, Brand Guidelines, Design Playbook, Product Architecture Playbook, Project Structure, Security & Privacy, Data Storage, Performance, Accessibility, Navigation, Testing, Release and Documentation standards. See `docs/Architecture.md` for the mapping.
+OpenStudio follows the **Kovina Standards v1.2.0** — Manifesto, Brand Guidelines, Design Playbook, Product Architecture Playbook, Project Structure, Security & Privacy, Data Storage, Performance, Accessibility, Navigation, Testing, Release and Documentation standards. The mapping is in [`docs/Architecture.md`](docs/Architecture.md).
 
 - Design document: [`docs/superpowers/specs/2026-12-28-openstudio-design.md`](docs/superpowers/specs/2026-12-28-openstudio-design.md)
 - Implementation plan: [`docs/superpowers/plans/2026-12-28-openstudio-implementation.md`](docs/superpowers/plans/2026-12-28-openstudio-implementation.md)
 
-Design language: dark-mode-first true black, one accent (`#B45309` studio brass), Inter + Geist Mono, pill controls, typography-and-space hierarchy instead of cards and borders, calm motion, full keyboard accessibility.
+Design language: dark-mode-first true black, one accent (`#B45309` studio brass), Inter + Geist Mono, pill controls, typography-and-space hierarchy instead of cards and borders, calm motion, keyboard accessibility, responsive desktop-first translation.
 
-## Architecture at a glance
+## Built with
 
-```
-Clients (web UI now; Tauri desktop, mobile, 3D later — scaffolding only)
-        │  HTTP/JSON + WebSocket  · versioned contracts (/v1)
-Transport (loopback server, pairing/session auth, Origin allowlist, CSRF)
-        │
-Engine (domain, scheduler, policies, approvals, budgets, context, recovery, halt)
-        │  ports
-SQLite · node-pty/bwrap process host · vault · git worktrees · adapters · integrations
-```
+<p>
+  <img src="https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js" alt="Node.js">
+  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript" alt="TypeScript">
+  <img src="https://img.shields.io/badge/SQLite-node%3Asqlite-003B57?logo=sqlite" alt="SQLite">
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React">
+  <img src="https://img.shields.io/badge/Vite-7-646CFF?logo=vite" alt="Vite">
+  <img src="https://img.shields.io/badge/bubblewrap-sandbox-000000" alt="bubblewrap">
+</p>
 
-The orchestration engine knows nothing about the visualization layer, and the contracts (`src/contracts`) are runtime-independent JSON Schema/OpenAPI so components can migrate (for example to Rust) later.
+## Version journey
 
-## What's deliberately not included yet
+| Version | Date | Highlights |
+|---|---|---|
+| v0.1.0 | Dec 2026 | First functional release: local orchestration daemon, sandboxed runs, Claude Code/Hermes/Codex adapters + bridge, approvals/budgets/ledger, React studio UI, CLI, docs, CI. |
 
-- Native Tauri 2 desktop shell — scaffolding and architecture notes only (`src/desktop`); the web UI is the desktop-oriented client.
-- Mobile app and 3D office — documented future clients (`src/clients`, `src/visualization3d`).
-- Hosted showcase website — static site scaffold in `web/`, never connected to the local daemon.
-- Real model calls in automated tests — tests use the fixture adapter and opt-in real harness probes (`--version` only); real-agent runs are manual and your responsibility for cost.
+[Full changelog →](CHANGELOG.md)
 
 ## Security
 
-See `SECURITY.md` and `docs/Security.md`. Report vulnerabilities privately.
+See [`SECURITY.md`](SECURITY.md) and [`docs/Security.md`](docs/Security.md). Report vulnerabilities privately.
 
 ## License
 
-AGPL-3.0. OpenStudio is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation.
+<p>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-AGPL_v3-blue" alt="AGPL v3">
+  </a>
+</p>
 
-<p align="center"><strong>Forged tools for everyday life.</strong><br>Built by <a href="https://github.com/sparshsam">Sparsh Sam</a> in Toronto, Canada.</p>
+Kovina is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation.
+
+---
+
+<p align="center">
+  <strong>Forged tools for everyday life.</strong><br>
+  Built by <a href="https://github.com/sparshsam">Sparsh Sam</a> in Toronto, Canada.
+</p>

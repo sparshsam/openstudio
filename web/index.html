@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="OpenStudio — a local-first, privacy-first operating environment for directing multiple AI agents across Kovina projects." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <title>OpenStudio — Your studio. Your agents. Your terms.</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <span class="wordmark">KOVINA</span>
+      <nav aria-label="Primary">
+        <a href="#what">What it is</a>
+        <a href="#principles">Principles</a>
+        <a href="#security">Security</a>
+        <a href="https://github.com/sparshsam/openstudio">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">OpenStudio · local-first</p>
+        <h1>Your studio.<br />Your agents.<br />Your terms.</h1>
+        <p class="lede">
+          A local-first operating environment for directing multiple AI agents across Kovina projects — real processes, real
+          sandboxes, real approvals, on your machine.
+        </p>
+        <div class="actions">
+          <a class="pill pill-primary" href="https://github.com/sparshsam/openstudio#quick-start">Get started</a>
+          <a class="pill pill-secondary" href="https://github.com/sparshsam/openstudio/blob/main/docs/Architecture.md">Read the architecture</a>
+        </div>
+      </section>
+
+      <section class="band">
+        <img src="/assets/hero-dark.png" alt="OpenStudio studio floor showing agent workstations, status and costs" width="1440" height="1300" />
+      </section>
+
+      <section id="what" class="section">
+        <p class="eyebrow">What it is</p>
+        <h2>One control room for an AI-native studio.</h2>
+        <div class="columns">
+          <div>
+            <h3>Studio floor</h3>
+            <p>Every agent has a workstation showing real status, live activity, current task and cost. Nothing is simulated.</p>
+          </div>
+          <div>
+            <h3>Real isolation</h3>
+            <p>Agents run as real processes in isolated git worktrees. On Linux and WSL, bubblewrap user namespaces keep your vault, database, SSH keys and other repositories out of reach.</p>
+          </div>
+          <div>
+            <h3>Human oversight</h3>
+            <p>Permission policies, approval gates that fail closed, spending guardrails and a global stop that kills every process tree.</p>
+          </div>
+          <div>
+            <h3>Model-agnostic</h3>
+            <p>Claude Code, Hermes and Codex harnesses are separate from provider profiles. Anthropic, OpenRouter, DeepSeek, OpenAI-compatible and local models all fit.</p>
+          </div>
+          <div>
+            <h3>Crash-safe</h3>
+            <p>SQLite WAL and atomic events. After a crash, orphans are terminated, runs are marked interrupted, and nothing restarts or spends money without you.</p>
+          </div>
+          <div>
+            <h3>Yours to keep</h3>
+            <p>Open source (AGPL-3.0), exportable JSON data, no telemetry, no accounts, no cloud service, no subscription.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="principles" class="section section-alt">
+        <p class="eyebrow">Principles</p>
+        <h2>Calm, durable, and honest.</h2>
+        <p class="prose">
+          OpenStudio follows the Kovina standards: dark-first editorial design, space and typography over boxes, one accent color,
+          local-first data with documented exports, and tests as part of shipping. Unknown adapter output is surfaced, never
+          discarded. Costs marked “estimated” are calculations, never a provider bill.
+        </p>
+      </section>
+
+      <section id="security" class="section">
+        <p class="eyebrow">Security</p>
+        <h2>Local by construction.</h2>
+        <p class="prose">
+          The orchestration daemon binds loopback only and uses pairing codes, HttpOnly session cookies, CSRF protection and
+          Origin/Host allowlists. Credentials live in an encrypted vault backed by the OS keychain or a passphrase. On Linux/WSL
+          runs are sandboxed with bubblewrap by default; platforms without a sandbox backend must disclose that and require an
+          explicit opt-in before any unsandboxed run. The hosted page you are reading is static: it has no scripts, no analytics,
+          no credential forms and no connection to your local daemon.
+        </p>
+      </section>
+
+      <section class="section section-alt">
+        <p class="eyebrow">Install</p>
+        <h2>Run it locally.</h2>
+        <pre class="code">git clone https://github.com/sparshsam/openstudio.git
+cd openstudio
+npm install &amp;&amp; npm run build
+node bin/openstudio.mjs start --port 4477</pre>
+        <p class="fine">Requires Node.js 22+ and git. On Linux/WSL install <code>bubblewrap</code> for the sandbox.</p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Forged tools for everyday life.</span>
+      <span>
+        <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> ·
+        <a href="https://github.com/sparshsam/openstudio">Source</a> · Built by Sparsh Sam in Toronto
+      </span>
+    </footer>
+  </body>
+</html>

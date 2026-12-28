@@ -1,0 +1,15 @@
+{
+  "source": "assets/app-icon/icon-source.png",
+  "generatedAt": "2026-12-28T16:14:45.149Z",
+  "sizes": [
+    16,
+    32,
+    48,
+    64,
+    128,
+    256,
+    512,
+    1024
+  ],
+  "note": "All sizes must be generated from this single canonical master per APP_ICON_STANDARD."
+}

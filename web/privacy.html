@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <title>Privacy — OpenStudio</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <span class="wordmark">KOVINA</span>
+      <nav aria-label="Primary">
+        <a href="index.html">Home</a>
+        <a href="terms.html">Terms</a>
+        <a href="https://github.com/sparshsam/openstudio">GitHub</a>
+      </nav>
+    </header>
+    <main class="legal">
+      <p class="eyebrow">Privacy</p>
+      <h1>This page sees nothing.</h1>
+      <p>
+        This is a static showcase page for OpenStudio. It runs no JavaScript, sets no cookies, loads no analytics, fonts or
+        third-party resources, and has no forms. It never connects to your local OpenStudio daemon.
+      </p>
+      <h2>OpenStudio the application</h2>
+      <p>
+        OpenStudio is local-first software. It collects no telemetry, analytics, crash reports or usage data. Everything it
+        stores stays on your machine in your OS application-data directory. Secrets are encrypted at rest in an encrypted
+        vault; the local database and logs rely on your OS full-disk encryption. Outbound network calls happen only when you
+        configure an AI harness/provider or an integration. Your data is exportable as portable JSON at any time.
+      </p>
+      <h2>Third parties</h2>
+      <p>
+        When you use an AI model provider through a harness, that provider processes the prompts and files you send according to
+        its own terms. When you enable GitHub or Vercel integrations, their APIs are contacted only for actions you request or
+        approve.
+      </p>
+      <p class="fine">Full policy: <a href="https://github.com/sparshsam/openstudio/blob/main/PRIVACY.md">PRIVACY.md</a> in the repository.</p>
+    </main>
+    <footer class="site-footer">
+      <span>Forged tools for everyday life.</span>
+      <span><a href="index.html">Home</a> · <a href="terms.html">Terms</a></span>
+    </footer>
+  </body>
+</html>

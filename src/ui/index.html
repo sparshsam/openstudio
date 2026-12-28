@@ -6,14 +6,7 @@
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>OpenStudio</title>
-    <script>
-      // FOUC prevention: apply saved theme before first paint (default dark).
-      try {
-        if (localStorage.getItem('openstudio-theme') === 'light') {
-          document.documentElement.classList.add('light');
-        }
-      } catch (e) {}
-    </script>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>
