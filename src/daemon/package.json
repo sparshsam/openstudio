@@ -1,0 +1,26 @@
+{
+  "name": "@openstudio/daemon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@openstudio/contracts": "*",
+    "@openstudio/engine": "*",
+    "@openstudio/persistence": "*",
+    "@openstudio/vault": "*",
+    "@openstudio/process-host": "*",
+    "@openstudio/git-workspace": "*",
+    "@openstudio/adapters-claude-code": "*",
+    "@openstudio/adapters-hermes": "*",
+    "@openstudio/adapters-codex": "*",
+    "@openstudio/adapters-fixture": "*",
+    "@openstudio/bridge": "*",
+    "@openstudio/integration-github": "*",
+    "@openstudio/integration-vercel": "*",
+    "@openstudio/transport": "*"
+  }
+}
