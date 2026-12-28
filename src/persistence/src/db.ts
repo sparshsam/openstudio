@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { OpenStudioError } from '@openstudio/contracts';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -32,4 +33,13 @@ export function openDatabase(path: string): OpenedDatabase {
       db.close();
     },
   };
+}
+
+/** Fails fast on a corrupt database (PRAGMA quick_check) before migrations or data access. */
+export function checkIntegrity(db: Database): void {
+  const row = db.prepare('PRAGMA quick_check').get() as Record<string, string> | undefined;
+  const value = row ? Object.values(row)[0] : undefined;
+  if (value !== 'ok') {
+    throw new OpenStudioError(500, 'db_corrupt', `Database integrity check failed: ${String(value ?? 'unknown')}`);
+  }
 }

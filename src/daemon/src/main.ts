@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { OpenStudioError, type AgentAdapter, type EventBus, type EventEnvelope } from '@openstudio/contracts';
-import { createEngine, type Engine } from '@openstudio/engine';
-import { openDatabase, runMigrations, SqliteStore, type OpenedDatabase } from '@openstudio/persistence';
+import { createEngine, type Engine, type Logger } from '@openstudio/engine';
+import { checkIntegrity, openDatabase, runMigrations, SqliteStore, type OpenedDatabase } from '@openstudio/persistence';
 import { createVault } from '@openstudio/vault';
 import { createProcessHost } from '@openstudio/process-host';
 import { createGitPort } from '@openstudio/git-workspace';
@@ -101,26 +101,63 @@ interface RuntimeFile {
 function writeRuntime(runtimeFile: string, data: RuntimeFile): void {
   const tmp = `${runtimeFile}.${randomBytes(4).toString('hex')}.tmp`;
   writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
-  // rename over existing
-  try {
-    rmSync(runtimeFile, { force: true });
-  } catch {
-    /* ignore */
+  renameSync(tmp, runtimeFile);
+}
+
+const LOG_LEVELS: Record<string, number> = { debug: 0, info: 1, warn: 2, error: 3 };
+
+function createLogger(levelName: string): Logger {
+  const threshold = LOG_LEVELS[levelName] ?? 1;
+  const log = (level: 'debug' | 'info' | 'warn' | 'error', message: string, meta?: Record<string, unknown>) => {
+    if (LOG_LEVELS[level] < threshold) return;
+    const suffix = meta && Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : '';
+    console.error(`[openstudio:${level}] ${message}${suffix}`);
+  };
+  return {
+    debug: (m, meta) => log('debug', m, meta),
+    info: (m, meta) => log('info', m, meta),
+    warn: (m, meta) => log('warn', m, meta),
+    error: (m, meta) => log('error', m, meta),
+  };
+}
+
+function validateEnvironment(): { logLevel: string; port?: number; haltOnStart: boolean } {
+  const rawLogLevel = process.env.OPENSTUDIO_LOG_LEVEL;
+  const logLevel = rawLogLevel && rawLogLevel.length > 0 ? rawLogLevel : 'info';
+  if (!(logLevel in LOG_LEVELS)) {
+    throw new OpenStudioError(400, 'invalid_config', `OPENSTUDIO_LOG_LEVEL must be one of debug|info|warn|error, got "${logLevel}"`);
   }
-  writeFileSync(runtimeFile, JSON.stringify(data, null, 2), { mode: 0o600 });
-  rmSync(tmp, { force: true });
+  const rawPort = process.env.OPENSTUDIO_PORT;
+  let port: number | undefined;
+  if (rawPort !== undefined && rawPort !== '') {
+    if (!/^\d+$/.test(rawPort) || Number(rawPort) > 65535) {
+      throw new OpenStudioError(400, 'invalid_config', `OPENSTUDIO_PORT must be a valid port number, got "${rawPort}"`);
+    }
+    port = Number(rawPort);
+  }
+  const rawHalt = process.env.OPENSTUDIO_HALT_ON_START;
+  if (rawHalt !== undefined && !['', '0', '1'].includes(rawHalt)) {
+    throw new OpenStudioError(400, 'invalid_config', `OPENSTUDIO_HALT_ON_START must be "0" or "1", got "${rawHalt}"`);
+  }
+  return { logLevel, ...(port !== undefined ? { port } : {}), haltOnStart: rawHalt === '1' };
 }
 
 export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHandle> {
+  const env = validateEnvironment();
+  const logger = createLogger(env.logLevel);
   const dataDir = resolveDataDir(options.dataDir);
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   mkdirSync(join(dataDir, 'logs'), { recursive: true });
   const repoRoot = options.repoRoot ?? resolveRepoRoot();
   const version = options.version ?? VERSION;
 
-  // Single-instance lock.
+  // Single-instance lock (O_EXCL create; stale locks from dead processes are taken over).
   const lockFile = join(dataDir, 'daemon.lock');
-  if (existsSync(lockFile)) {
+  const lockPayload = JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() });
+  try {
+    writeFileSync(lockFile, lockPayload, { mode: 0o600, flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     let existingPid = 0;
     try {
       existingPid = Number((JSON.parse(readFileSync(lockFile, 'utf8')) as { pid?: number }).pid ?? 0);
@@ -130,8 +167,8 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
     if (existingPid && existingPid !== process.pid && isPidAlive(existingPid)) {
       throw new OpenStudioError(409, 'already_running', `OpenStudio daemon is already running (pid ${existingPid})`);
     }
+    writeFileSync(lockFile, lockPayload, { mode: 0o600 });
   }
-  writeFileSync(lockFile, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }), { mode: 0o600 });
 
   let db: OpenedDatabase | null = null;
   let transport: TransportHandle | null = null;
@@ -139,6 +176,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
   let heartbeat: NodeJS.Timeout | null = null;
   try {
     db = openDatabase(join(dataDir, 'openstudio.db'));
+    checkIntegrity(db.db);
     runMigrations(db.db);
     const store = new SqliteStore(db.db);
 
@@ -168,17 +206,14 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
         deviceToken = '';
       }
     }
-    let deviceTokenPersisted = !!deviceToken && deviceToken !== process.env.OPENSTUDIO_DEVICE_TOKEN;
     if (!deviceToken) {
       deviceToken = randomBytes(24).toString('hex');
       try {
         await vault.setSecret('device_token', deviceToken);
-        deviceTokenPersisted = true;
       } catch {
-        deviceTokenPersisted = false;
+        /* vault locked — the engine persists this ephemeral token once the vault is unlocked */
       }
     }
-    void deviceTokenPersisted;
     auth.registerStaticToken(deviceToken, 'device');
 
     const processHost = createProcessHost();
@@ -197,25 +232,33 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
       uiDistDir: options.uiDistDir ?? join(repoRoot, 'src', 'ui', 'dist'),
       engine: () => engine ?? undefined,
       version,
+      logger,
     });
-    const envPort = process.env.OPENSTUDIO_PORT ? Number(process.env.OPENSTUDIO_PORT) : undefined;
-    const listenPort = options.port ?? (Number.isFinite(envPort) ? envPort : 0) ?? 0;
+    const listenPort = options.port ?? env.port ?? 0;
     const listenResult = await transport.listen(listenPort, host);
     const apiBaseUrl = `http://127.0.0.1:${listenResult.port}`;
 
-    engine = createEngine({
-      store,
-      processHost,
-      vault,
-      git: gitPort,
-      adapters,
-      integration,
-      bus,
-      dataDir,
-      apiBaseUrl,
-      repoRoot,
-    });
-    await engine.recoverOnStartup();
+    {
+      // Construct the engine locally and only publish it to the transport after recovery finishes,
+      // so no request can start a run while startup reconciliation is still running.
+      const created = createEngine({
+        store,
+        processHost,
+        vault,
+        git: gitPort,
+        adapters,
+        integration,
+        bus,
+        dataDir,
+        apiBaseUrl,
+        deviceToken,
+        repoRoot,
+        logger,
+      });
+      await created.recoverOnStartup();
+      if (env.haltOnStart) await created.halt('OPENSTUDIO_HALT_ON_START');
+      engine = created;
+    }
 
     const pairing = auth.generatePairingCode();
     const runtimeFile = join(dataDir, 'runtime.json');

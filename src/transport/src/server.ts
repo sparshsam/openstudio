@@ -51,7 +51,13 @@ function parseCookies(header: string | undefined): Record<string, string> {
   for (const part of header.split(';')) {
     const idx = part.indexOf('=');
     if (idx < 0) continue;
-    out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    const key = part.slice(0, idx).trim();
+    const rawValue = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(rawValue);
+    } catch {
+      /* malformed percent-encoding — ignore this cookie */
+    }
   }
   return out;
 }
@@ -142,8 +148,17 @@ export function createTransportServer(options: TransportOptions): TransportHandl
   });
   router.post('/v1/export', async () => engine().exportData());
   router.post('/v1/maintenance/export', async () => engine().exportData());
-  router.post('/v1/import', async (ctx) => engine().importData(String(((ctx.body ?? {}) as { dirPath?: string }).dirPath ?? '')));
-  router.post('/v1/maintenance/import', async (ctx) => engine().importData(String(((ctx.body ?? {}) as { dirPath?: string }).dirPath ?? '')));
+  const handleImport = async (ctx: RouteContext) => {
+    const body = (ctx.body ?? {}) as { dirPath?: string; mode?: 'merge' | 'empty' };
+    return engine().importData(String(body.dirPath ?? ''), body.mode === 'merge' || body.mode === 'empty' ? { mode: body.mode } : {});
+  };
+  router.post('/v1/import', handleImport);
+  router.post('/v1/maintenance/import', handleImport);
+  router.get('/v1/pricing', async () => engine().getPricing());
+  router.put('/v1/pricing', async (ctx) => {
+    const body = (ctx.body ?? {}) as { pricing?: Record<string, unknown> };
+    return engine().setPricing(body.pricing ?? {});
+  });
 
   // ---- auth -----------------------------------------------------------------
   router.get('/v1/auth/session', (ctx) => ({ authenticated: true, kind: ctx.auth.kind }));
@@ -154,7 +169,9 @@ export function createTransportServer(options: TransportOptions): TransportHandl
   router.get('/v1/auth/pairing-code', () => options.auth.generatePairingCode());
   router.get('/v1/auth/sessions', () => options.auth.listSessions());
   router.delete('/v1/auth/sessions/:id', (ctx) => {
-    options.auth.revokeSession(ctx.params.id);
+    if (!options.auth.revokeSession(ctx.params.id)) {
+      throw new OpenStudioError(404, 'not_found', 'Session not found');
+    }
     return undefined;
   });
 
@@ -300,8 +317,8 @@ export function createTransportServer(options: TransportOptions): TransportHandl
 
   // ---- websocket upgrade -----------------------------------------------------------
 
-  const wssEvents = new WebSocketServer({ noServer: true });
-  const wssTerminals = new WebSocketServer({ noServer: true });
+  const wssEvents = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+  const wssTerminals = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
   function upgradeAuth(req: IncomingMessage): { token: string } | null {
     const bearer = req.headers.authorization;
@@ -591,17 +608,27 @@ export function createTransportServer(options: TransportOptions): TransportHandl
       }
       socket.destroy();
     };
-    if (!hostAllowed(req)) return reject(403, 'Forbidden Host');
-    if (!originAllowed(req)) return reject(403, 'Forbidden Origin');
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    if (!upgradeAuth(req)) return reject(401, 'Unauthorized');
-    if (url.pathname === '/v1/events') {
-      wssEvents.handleUpgrade(req, socket, head, (ws) => handleEventsSocket(ws, req, url));
-    } else if (url.pathname.startsWith('/v1/terminals/')) {
-      const sessionId = decodeURIComponent(url.pathname.slice('/v1/terminals/'.length));
-      wssTerminals.handleUpgrade(req, socket, head, (ws) => handleTerminalSocket(ws, sessionId));
-    } else {
-      reject(404, 'Not Found');
+    try {
+      if (!hostAllowed(req)) return reject(403, 'Forbidden Host');
+      if (!originAllowed(req)) return reject(403, 'Forbidden Origin');
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (!upgradeAuth(req)) return reject(401, 'Unauthorized');
+      if (url.pathname === '/v1/events') {
+        wssEvents.handleUpgrade(req, socket, head, (ws) => handleEventsSocket(ws, req, url));
+      } else if (url.pathname.startsWith('/v1/terminals/')) {
+        let sessionId: string;
+        try {
+          sessionId = decodeURIComponent(url.pathname.slice('/v1/terminals/'.length));
+        } catch {
+          return reject(400, 'Bad Request');
+        }
+        wssTerminals.handleUpgrade(req, socket, head, (ws) => handleTerminalSocket(ws, sessionId));
+      } else {
+        reject(404, 'Not Found');
+      }
+    } catch {
+      // Never let a malformed upgrade request crash the daemon.
+      reject(400, 'Bad Request');
     }
   });
 

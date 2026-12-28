@@ -172,9 +172,39 @@ paths:
     post: { summary: Import a previously exported directory, responses: { "200": { description: Imported } } }
   /v1/events:
     get:
-      summary: WebSocket event stream (sinceSeq, topics) — upgrade on ws://127.0.0.1:{port}/v1/events
+      summary: Event log query (runId, sessionId, taskId, sinceSeq, limit). Upgrade to WebSocket for live stream.
       responses:
-        "101": { description: Switching Protocols }
+        "200": { description: Stored events }
+        "101": { description: Switching Protocols on WebSocket upgrade }
+  /v1/state:
+    get: { summary: Engine state (halt, active runs, sandbox tier, vault lock, activity), responses: { "200": { description: State } } }
+  /v1/version:
+    get: { summary: Version info, security: [], responses: { "200": { description: Version } } }
+  /v1/auth/pairing-code:
+    get: { summary: Generate a one-time pairing code (authenticated), responses: { "200": { description: Code + expiry } } }
+  /v1/auth/sessions:
+    get: { summary: List active auth sessions (hash prefixes, kind, createdAt), responses: { "200": { description: Sessions } } }
+  /v1/auth/sessions/{id}:
+    delete: { summary: Revoke a session by id/prefix, responses: { "204": { description: Revoked }, "404": { description: Not found } } }
+  /v1/pricing:
+    get: { summary: Get pricing table (USD per 1M tokens by model), responses: { "200": { description: Pricing } } }
+    put: { summary: Replace pricing table, responses: { "200": { description: Pricing } } }
+  /v1/runs/{id}/recover:
+    post:
+      summary: Recovery action for an interrupted/needs-attention run (resume | cancel | rerun)
+      responses:
+        "200": { description: Run }
+        "400": { description: Invalid action or not resumable }
+  /v1/runs/{id}/snapshot-commit:
+    post: { summary: Create an approval-gated snapshot commit for a needs_commit run, responses: { "200": { description: Approval } } }
+  /v1/runs/{id}/diff:
+    get: { summary: Git diff stat/status for a run worktree, responses: { "200": { description: Status } } }
+  /v1/sessions/{id}/terminal:
+    get: { summary: Terminal history for a session, responses: { "200": { description: History } } }
+  /v1/sessions/{id}:
+    get: { summary: Get session, responses: { "200": { description: Session } } }
+  /v1/auth/session:
+    get: { summary: Current session info, responses: { "200": { description: Session } } }
   /v1/terminals/{sessionId}:
     get:
       summary: WebSocket terminal/process stream and input

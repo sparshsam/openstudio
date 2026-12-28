@@ -77,7 +77,7 @@ See `docs/Contracts.md`. In short: `@openstudio/contracts` is the runtime-indepe
 - **ProviderProfile** — provider kind, base URL, vault credential reference, default model.
 - **Workstation** — floor layout data (agent position/label), shared by web/mobile/3D clients.
 
-Every state change is an engine command executed inside a SQLite transaction that writes the entity change and its event(s) atomically; events are published to the bus only after commit.
+Every state change is an engine command executed inside a SQLite transaction that writes the entity change and its event(s) atomically; events are published to the bus only after commit. Approvals expire at their TTL (lazy check + unref timer), import validates every entity against its contracts schema and requires an explicit `merge`/`empty` mode on a non-empty target, pricing is an editable setting (`GET/PUT /v1/pricing`), and the daemon checks database integrity (`PRAGMA quick_check`) and completes recovery before publishing the engine to the transport. Documented environment variables (`OPENSTUDIO_PORT`, `OPENSTUDIO_LOG_LEVEL`, `OPENSTUDIO_HALT_ON_START`, `OPENSTUDIO_SANDBOX_ALLOW_NETWORK`, etc.) are validated at startup.
 
 ## Orchestration flow (`Engine.startRun`)
 
@@ -97,7 +97,8 @@ Every state change is an engine command executed inside a SQLite transaction tha
 - Flags: `--die-with-parent --new-session --unshare-pid --proc /proc --dev /dev --tmpfs /tmp`, `--unshare-net` when network is disabled (default enabled for model APIs).
 - Read-only system dirs: `/usr /bin /sbin /lib /lib64 /lib32 /etc /opt /home/linuxbrew /snap /nix` (whichever exist) + Node executable directory if outside them.
 - Private home `/home/agent` (tmpfs) with harness config paths (`~/.claude`, `~/.claude.json`, `~/.hermes`, `~/.codex` as declared by the adapter) bound rw into it; `~/.gitconfig` bound read-only.
-- Worktree bound rw at its host path (and `--chdir`); repo `.git` bound rw (needed for worktree commits); bridge scripts bound read-only into the private home.
+- Worktree bound rw at its host path (and `--chdir`); repo `.git` bound rw (needed for worktree commits); bridge scripts and adapter support files bound read-only into the private home.
+- Read-only host paths (`readOnlyHostPaths`): the Node executable directory and the harness executable's real directory are bound read-only at their original paths so nvm/volta/`~/.local/bin` installs work inside the sandbox.
 - **Not mounted:** the OpenStudio data dir, vault file, `~/.ssh`, `~/.aws`, other repositories, other worktrees.
 
 ## Persistence
@@ -117,7 +118,7 @@ Migrations are ordered, idempotent, with down migrations where practical (`src/p
 ## Recovery and emergency stop
 
 - **Startup reconciliation** (`recoverOnStartup`): kill any still-alive PID recorded in `processes` (owned by a dead engine), mark non-terminal runs `interrupted`, sessions `interrupted` with `recoveryState` `recoverable`/`needs_attention`, tasks in progress `blocked`, agents idle, pending approvals `auto_denied`. Never auto-restarts a run. Emits `recovery.completed`.
-- **Halt** (`halt`): persists halted state, emits `engine.halted`, auto-denies pending approvals (resolving waiting bridge requests as deny), transitions active runs to `halted`, and kills each process tree with SIGINT → grace → SIGTERM → grace → SIGKILL (grace default 5000 ms per stage, `OPENSTUDIO_STOP_GRACE_MS` override). `startRun` refuses while halted (`engine_halted`) until explicit `resumeEngine`.
+- **Halt** (`halt`): persists halted state, emits `engine.halted`, auto-denies pending approvals (resolving waiting bridge requests as deny), transitions active runs to `halted`, and kills each process tree with SIGINT → grace → SIGTERM → grace → SIGKILL (grace default 5000 ms per stage, `OPENSTUDIO_STOP_GRACE_MS` override). Descendants are collected before the first signal and included in every stage, and the final stage verifies death of all tracked PIDs (so sandboxed inner processes cannot leak when the outer `bwrap` exits). Stop, budget-stop, terminal exit, shutdown and recovery also auto-deny pending approvals and release bridge waiters. `startRun` refuses while halted (`engine_halted`) until explicit `resumeEngine`; concurrent `startRun` calls for one task are serialized by a per-task starting guard and dependency readiness is enforced (`dependency_not_done`).
 
 ## Standards mapping (Kovina v1.2.0)
 

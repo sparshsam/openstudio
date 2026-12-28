@@ -65,6 +65,12 @@ async function main() {
     process.exit(0);
   }
 
+  if (behavior === 'usage_tokens_only') {
+    emit({ type: 'usage', inputTokens: 1000, outputTokens: 500, source: 'adapter_reported' });
+    await post('task_complete', { summary: 'fixture tokens-only usage run' });
+    process.exit(0);
+  }
+
   if (behavior === 'usage') {
     emit({ type: 'usage', inputTokens: 1000, outputTokens: 500, costUsd: 1.25, source: 'adapter_reported' });
     await post('task_complete', { summary: 'fixture usage run' });

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
@@ -60,6 +60,10 @@ describe('OpenStudio HTTP API end-to-end with the fixture adapter', () => {
     const ws = await api('POST', '/v1/workspaces', { repoPath: repo, name: 'demo' });
     expect(ws.status).toBe(200);
     expect(ws.data.name).toBe('demo');
+    if (daemon.sandbox.tier === 'none') {
+      const optIn = await api('PATCH', `/v1/workspaces/${ws.data.id}`, { allowUnsandboxed: true });
+      expect(optIn.status).toBe(200);
+    }
     const agent = await api('POST', '/v1/agents', {
       name: 'Builder',
       roleTemplate: 'implementer',
@@ -180,15 +184,34 @@ describe('OpenStudio HTTP API end-to-end with the fixture adapter', () => {
     expect(decided.data.status).toBe('denied');
   });
 
-  it('exports and imports user data', async () => {
+  it('exports and imports user data with validation and explicit conflict policy', async () => {
     const exported = await api('POST', '/v1/export');
     expect(existsSync(join(exported.data.dirPath, 'data.json'))).toBe(true);
     const data = JSON.parse(readFileSync(join(exported.data.dirPath, 'data.json'), 'utf8'));
     expect(data.schemaVersion).toBe(1);
     expect(data.data.workspaces.length).toBeGreaterThanOrEqual(1);
     expect(JSON.stringify(data)).not.toContain('supersecret');
-    const imported = await api('POST', '/v1/import', { dirPath: exported.data.dirPath });
+    // Non-empty target requires an explicit mode.
+    const noMode = await api('POST', '/v1/import', { dirPath: exported.data.dirPath });
+    expect(noMode.status).toBe(409);
+    expect(noMode.data.code).toBe('import_conflict');
+    // Invalid entity payloads are rejected before anything is written.
+    const badDir = join(root, 'bad-export');
+    mkdirSync(badDir, { recursive: true });
+    writeFileSync(join(badDir, 'data.json'), JSON.stringify({ schemaVersion: 1, data: { workspaces: [{ id: 'x' }] } }));
+    const bad = await api('POST', '/v1/import', { dirPath: badDir, mode: 'merge' });
+    expect(bad.status).toBe(400);
+    expect(bad.data.code).toBe('invalid_import');
+    const imported = await api('POST', '/v1/import', { dirPath: exported.data.dirPath, mode: 'merge' });
+    expect(imported.status).toBe(200);
     expect(imported.data.imported.workspaces).toBeGreaterThanOrEqual(1);
+  });
+
+  it('exposes the editable pricing table', async () => {
+    const put = await api('PUT', '/v1/pricing', { pricing: { default: { inputPerMillion: 1, outputPerMillion: 2 } } });
+    expect(put.status).toBe(200);
+    const got = await api('GET', '/v1/pricing');
+    expect(got.data.default).toEqual({ inputPerMillion: 1, outputPerMillion: 2 });
   });
 
   it('serves the CLI against the running daemon', async () => {

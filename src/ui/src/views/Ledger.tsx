@@ -1,14 +1,33 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api.ts';
 import type { ViewProps } from '../types.ts';
-import { Button, Input, Label, Select, StatusText } from '@openstudio/ui-kit';
+import { Button, Input, Label, Select, StatusText, TextArea } from '@openstudio/ui-kit';
 
 export function Ledger({ data, refresh, runAction, notify }: ViewProps) {
   const [scope, setScope] = useState('global');
   const [scopeId, setScopeId] = useState('');
   const [windowKind, setWindowKind] = useState('month');
   const [limitUsd, setLimitUsd] = useState('100');
+  const [pricingText, setPricingText] = useState(() => JSON.stringify(data.pricing ?? {}, null, 2));
+  useEffect(() => {
+    setPricingText(JSON.stringify(data.pricing ?? {}, null, 2));
+  }, [JSON.stringify(data.pricing)]);
   const summary = data.ledgerSummary;
+
+  async function savePricing() {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(pricingText);
+    } catch {
+      notify('Pricing must be valid JSON.');
+      return;
+    }
+    const res = await runAction(() => api.put('/v1/pricing', { pricing: parsed }));
+    if (res !== undefined) {
+      notify('Pricing table saved. Costs without a harness-reported price are marked “estimated”.');
+      await refresh();
+    }
+  }
   const budgetStatus = new Map(summary.budgets.map((b) => [b.budget.id, b]));
 
   async function addBudget(e: FormEvent) {
@@ -204,6 +223,29 @@ export function Ledger({ data, refresh, runAction, notify }: ViewProps) {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <section className="section-tight">
+        <p className="eyebrow">Local accounting</p>
+        <h2 className="section-title">Pricing table</h2>
+        <p className="fine-print">
+          USD per 1M tokens keyed by model name, plus an optional <code>default</code> row. Used only when a harness reports
+          tokens without a cost; those entries are marked <strong>estimated</strong>, never presented as a provider bill.
+        </p>
+        <div className="stack form-section">
+          <TextArea
+            aria-label="Pricing table JSON"
+            className="mono"
+            rows={6}
+            value={pricingText}
+            onChange={(e) => setPricingText(e.target.value)}
+          />
+          <div className="row-actions">
+            <Button variant="secondary" onClick={() => void savePricing()}>
+              Save pricing
+            </Button>
           </div>
         </div>
       </section>

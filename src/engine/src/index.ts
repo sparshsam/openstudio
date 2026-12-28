@@ -6,4 +6,4 @@ export * from './context.ts';
 export * from './templates.ts';
 export * from './ports.ts';
 export * from './errors.ts';
-export { Engine, createEngine } from './engine.ts';
+export { Engine, createEngine, tokenizeCommand, normalizeBridgeApprovalArgs } from './engine.ts';

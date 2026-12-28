@@ -27,12 +27,10 @@ export function buildBwrapArgs(spec: SandboxSpec, argv: string[]): string[] {
   for (const dir of SYSTEM_RO_DIRS) {
     if (existsSync(dir)) args.push('--ro-bind', dir, dir);
   }
-  // Ensure the Node executable's directory is visible even if installed outside system dirs.
+  // Ensure the Node executable's directory is visible even if installed under $HOME (nvm/fnm/volta).
   const nodeDir = dirname(process.execPath);
   if (!SYSTEM_RO_DIRS.some((d) => nodeDir === d || nodeDir.startsWith(d + '/'))) {
-    if (existsSync(nodeDir) && !(nodeDir === homedir() || nodeDir.startsWith(homedir() + '/'))) {
-      args.push('--ro-bind', nodeDir, nodeDir);
-    }
+    if (existsSync(nodeDir)) args.push('--ro-bind', nodeDir, nodeDir);
   }
 
   // Private home inside the sandbox.
@@ -66,6 +64,11 @@ export function buildBwrapArgs(spec: SandboxSpec, argv: string[]): string[] {
   for (const p of spec.readOnlyPaths ?? []) {
     const abs = expandHome(p);
     if (existsSync(abs)) args.push('--ro-bind', abs, join(home, basename(abs)));
+  }
+  // Host paths that must remain at their original location (Node install dir, harness binary dirs).
+  for (const p of spec.readOnlyHostPaths ?? []) {
+    const abs = expandHome(p);
+    if (existsSync(abs)) args.push('--ro-bind', abs, abs);
   }
 
   args.push('--', ...argv);

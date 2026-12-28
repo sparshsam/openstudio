@@ -223,13 +223,15 @@ export function Workstation({ agentId, data, refresh, runAction, navigate, notif
                   Mark complete
                 </Button>
               ) : null}
+              {selectedRun.status === 'interrupted' && session?.adapterSessionHandle ? (
+                <Button variant="primary" onClick={() => void runRecovery('resume')}>
+                  Resume session
+                </Button>
+              ) : null}
               {['interrupted', 'needs_attention'].includes(selectedRun.status) ? (
-                <>
-                  <Button variant="primary" onClick={() => void runRecovery('resume')}>
-                    Resume session
-                  </Button>
-                  <Button onClick={() => void runRecovery('rerun')}>Re-run task</Button>
-                </>
+                <Button variant="primary" onClick={() => void runRecovery('rerun')}>
+                  Re-run task
+                </Button>
               ) : null}
               {['interrupted', 'needs_attention', 'needs_commit'].includes(selectedRun.status) ? (
                 <Button variant="ghost" onClick={() => void runRecovery('cancel')}>

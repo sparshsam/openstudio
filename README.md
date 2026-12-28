@@ -30,12 +30,13 @@ OpenStudio is a local orchestration daemon and a virtual office for directing mu
 - **Virtual office floor** — every agent has a workstation showing real status, live activity, current task and cost. Nothing is simulated.
 - **Real processes, real isolation** — agents run as real subprocesses/PTYs in isolated git worktrees, sandboxed with bubblewrap user namespaces on Linux/WSL by default. The vault, data directory, SSH keys and other repositories are not visible inside a run.
 - **Model-agnostic** — harness adapters are separate from model provider profiles (Anthropic, OpenRouter, DeepSeek, OpenAI-compatible, local endpoints). Swapping harness or provider never touches the engine.
-- **Human oversight** — ordered permission policies, approval gates that fail closed, the Call sheet, budget guardrails, and a global Stop that kills every process tree. Agents never get permission-bypass flags.
+- **Human oversight** — ordered permission policies, approval gates that fail closed (with TTL expiry and auto-deny on stop/halt/shutdown), the Call sheet, budget guardrails, and a global Stop that tracks and kills every descendant process tree. Agents never get permission-bypass flags.
 - **Task DAG with stacked branches** — dependent tasks branch from their dependency's completed branch; uncommitted work is caught as `needs_commit` and only committed by an approved snapshot commit.
 - **Shared context** — accepted project knowledge and dependency handoffs are assembled into an immutable context bundle for each run.
 - **Local-first and private** — loopback-only daemon with pairing + HttpOnly session cookies, CSRF protection and Origin/Host allowlists; encrypted vault (OS keychain or passphrase); no telemetry, accounts, cloud service or subscription.
 - **Crash-safe** — SQLite WAL + atomic state/event writes; after a crash, orphans are terminated, runs are marked interrupted with truthful recovery options, and nothing auto-restarts or spends money without you.
-- **Exportable** — export all user-meaningful data as portable JSON at any time.
+- **Ledger** — harness-reported and estimated costs, editable local pricing table, budgets with soft thresholds and hard stops, and usage history.
+- **Exportable** — export all user-meaningful data as portable JSON (schema-validated on import with an explicit merge/replace policy) at any time.
 
 ## Quick start
 
@@ -95,13 +96,15 @@ Layers are enforced by `scripts/check-boundaries.mjs`. Contracts (`src/contracts
 
 Implemented and tested: local engine + SQLite persistence + migrations, loopback transport with pairing/CSRF/origin controls, CLI, vault, bubblewrap sandbox (T1) with explicit opt-in for unsandboxed T0, process host (PTY + pipes, tree kill, sampling), git worktrees with stacked branches and approval-gated snapshot commits, Claude Code / Hermes / Codex adapters + deterministic fixture adapter, scoped agent bridge (MCP + CLI), approvals/policies/budgets/ledger, knowledge/context bundles, GitHub + Vercel integration clients (approval-gated), recovery and halt, React/Vite UI (Floor, Workstation with xterm.js, Projects, Call sheet, Ledger, Settings, Pairing), real screenshots, static showcase site (`web/`), docs and CI.
 
+Also delivered: editable pricing table (Ledger), approval TTL expiry and auto-deny on stop/halt/recovery/shutdown, session listing/revocation in Settings, PID-reuse-safe orphan cleanup, database integrity check at startup, validated environment variables (including `OPENSTUDIO_HALT_ON_START`), and import schema validation with explicit conflict policy.
+
 Prepared but not implemented (by design, see design §7):
 - **Tauri 2 desktop shell** — scaffolding + architecture notes only (`src/desktop`); the web UI is the desktop-oriented client today.
 - **Mobile client and 3D office** — documentation/scaffolding only (`src/clients`, `src/visualization3d`).
 - **Hosted website** — static showcase in `web/` is prepared but **not deployed**; it never connects to the local daemon.
 - **Real model calls in automated tests** — harness probes (`--version`) and argv/parsing tests run; live runs with real credentials are a manual operator step because they spend money. No external publishing/pushing/deploying is performed automatically.
 
-Honest limitations are listed in [`docs/Security.md`](docs/Security.md) (T0 platforms, bounded budget overshoot, plaintext DB under OS full-disk encryption, WSL keychain fallback, etc.).
+Honest limitations are listed in [`docs/Security.md`](docs/Security.md) (T0 platforms, bounded budget overshoot, plaintext DB under OS full-disk encryption, WSL keychain fallback, resource enforcement limited to wall-clock time and concurrency caps, etc.). The CI workflow targets Ubuntu, macOS and Windows, but validation in this session was performed on Linux/WSL only — macOS and Windows runners have not yet been observed green. No automated browser E2E suite is included; the UI was validated by TypeScript/build/serving tests and a live browser session recorded in `docs/HISTORY.md`.
 
 ## Design & standards
 

@@ -73,6 +73,19 @@ describe('budgets', () => {
     expect(evaluateBudgets({ entries: [entry(0.01, '2026-12-28T01:00:00Z')], budgets: [b], now, context: {} }).level).toBe('breach');
   });
 
+  it('treats blank-scope agent/workspace budgets as applying to every agent/workspace', () => {
+    const entries = [
+      entry(2, '2026-12-28T01:00:00.000Z', { agentId: 'a1', workspaceId: 'w1' }),
+      entry(5, '2026-12-28T01:00:00.000Z', { agentId: 'a2', workspaceId: 'w2' }),
+    ];
+    const agentBudget = budget({ scope: 'agent', window: 'day', limitUsd: 20 });
+    expect(spentForBudget(entries, agentBudget, now, { agentId: 'a1' })).toBe(2);
+    const workspaceBudget = budget({ scope: 'workspace', window: 'day', limitUsd: 20 });
+    expect(spentForBudget(entries, workspaceBudget, now, { workspaceId: 'w2' })).toBe(5);
+    const evalRes = evaluateBudgets({ entries, budgets: [agentBudget], now, context: { agentId: 'a2' } });
+    expect(evalRes.spent[agentBudget.id]).toBe(5);
+  });
+
   it('uses rolling 24h for day window', () => {
     const entries = [entry(4, '2026-12-27T13:00:00.000Z'), entry(2, '2026-12-27T10:00:00.000Z')];
     expect(spentForBudget(entries, budget({ window: 'day' }), now)).toBe(4);

@@ -21,6 +21,8 @@ export interface SandboxSpec {
   allowedWritablePaths?: string[];
   /** Files mounted read-only into the private home (e.g. the agent bridge scripts). */
   readOnlyPaths?: string[];
+  /** Host paths mounted read-only at the same path (e.g. Node install dir, harness binary dirs). */
+  readOnlyHostPaths?: string[];
   /** False => --unshare-net (no network). Default true (model APIs need network). */
   allowNetwork?: boolean;
   /** Private home directory inside sandbox. */
@@ -55,6 +57,8 @@ export interface ProcessSample {
 export interface ProcessExitInfo {
   code: number | null;
   signal: string | null;
+  /** Set when the process could not be started or emitted an error event. */
+  error?: string;
 }
 
 export interface ManagedProcessHandle {
@@ -76,8 +80,16 @@ export interface ProcessHostCapabilities {
 export interface ProcessHost {
   capabilities(): ProcessHostCapabilities;
   spawn(spec: ProcessSpec): ManagedProcessHandle;
-  killTree(pid: number, signal: NodeJS.Signals, opts?: { graceMs?: number }): Promise<void>;
+  killTree(
+    pid: number,
+    signal: NodeJS.Signals,
+    opts?: { graceMs?: number; include?: number[] },
+  ): Promise<void>;
   isAlive(pid: number): boolean;
+  /** All descendant PIDs of `pid` (recursive). Empty when unsupported. */
+  descendants(pid: number): number[];
+  /** Opaque process start-time token used to detect PID reuse across crashes, or null if unsupported. */
+  processStartTime(pid: number): string | null;
   sample(pid: number): ProcessSample;
   which(cmd: string): Promise<string | null>;
 }
@@ -129,7 +141,7 @@ export interface AgentAdapter {
   buildStart(spec: SessionStartSpec, mode: AdapterMode): ProcessSpec;
   buildResume?(handle: string, spec: SessionStartSpec, mode: AdapterMode): ProcessSpec;
   parseOutput(chunk: AdapterOutputChunk): AdapterEvent[];
-  encodeInput?(message: string): string;
+  encodeInput?(message: string, mode?: AdapterMode): string;
   /** Text written to the process's stdin/PTY immediately after spawn (e.g. initial prompt). */
   initialInput?(spec: SessionStartSpec): string;
   /** Host paths (absolute, may contain ~) the harness needs mounted read-write in sandbox. */

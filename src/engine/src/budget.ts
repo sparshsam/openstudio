@@ -30,11 +30,14 @@ function matchesScope(entry: LedgerEntry, budget: Budget, context: BudgetContext
     case 'global':
       return true;
     case 'agent':
-      return entry.agentId === budget.scopeId;
+      if (budget.scopeId) return entry.agentId === budget.scopeId;
+      return context.agentId ? entry.agentId === context.agentId : true;
     case 'workspace':
-      return entry.workspaceId === budget.scopeId;
+      if (budget.scopeId) return entry.workspaceId === budget.scopeId;
+      return context.workspaceId ? entry.workspaceId === context.workspaceId : true;
     case 'task':
-      return entry.taskId === budget.scopeId || (!!context.taskId && entry.taskId === context.taskId);
+      if (!budget.scopeId) return context.taskId ? entry.taskId === context.taskId : true;
+      return entry.taskId === budget.scopeId;
     case 'run':
       return !!context.runId && entry.runId === context.runId;
     default:

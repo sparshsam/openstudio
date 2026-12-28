@@ -173,6 +173,7 @@ export function Projects({ data, refresh, runAction, notify, navigate }: ViewPro
               <div className="list">
                 {workspaceTasks.map((task) => {
                   const active = activeRunForTask(task.id);
+                  const depsMet = task.dependsOn.every((depId) => data.tasks.find((t) => t.id === depId)?.status === 'done');
                   return (
                     <div key={task.id} className="list-row task-row">
                       <div className="grow">
@@ -216,7 +217,8 @@ export function Projects({ data, refresh, runAction, notify, navigate }: ViewPro
                         ) : null}
                         <Button
                           variant="secondary"
-                          disabled={!!active || !task.assigneeAgentId || ['done', 'cancelled'].includes(task.status)}
+                          disabled={!!active || !task.assigneeAgentId || ['done', 'cancelled'].includes(task.status) || !depsMet}
+                          title={depsMet ? undefined : 'Waiting for dependencies to be done'}
                           onClick={() =>
                             void runAction(() => api.post('/v1/runs', { taskId: task.id })).then((res) => {
                               if (res) notify('Run dispatched.');
@@ -224,7 +226,7 @@ export function Projects({ data, refresh, runAction, notify, navigate }: ViewPro
                             })
                           }
                         >
-                          {active ? 'Running…' : 'Dispatch'}
+                          {active ? 'Running…' : depsMet ? 'Dispatch' : 'Blocked'}
                         </Button>
                         {!['done', 'cancelled'].includes(task.status) ? (
                           <Button variant="ghost" onClick={() => void runAction(() => api.post(`/v1/tasks/${task.id}/cancel`)).then(refresh)}>

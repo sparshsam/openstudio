@@ -41,17 +41,32 @@ First functional release (Experimental). A local-first operating environment for
 - Web UI (React 19 + Vite + xterm.js): Pairing, Onboarding, Floor (editorial workstation grid + list view, create agent, workspace registration), Workstation (live process stream/PTY, run details, activity log, approvals, messages, recovery actions), Projects (tasks DAG deps, dispatch, runs, snapshot commit, knowledge), Call sheet, Ledger (stats, budgets, safe defaults, usage log), Settings (runtime, vault, providers, policies, integrations, adapters, data export/import), emergency stop header, dark/light themes, live WebSocket refresh with truthful disconnected state.
 
 **Quality & docs**
-- 92 tests across 21 test files (unit, contract, integration, UI serving; Vitest), including real PTY, real process-tree kill against signal-ignoring child, real bwrap sandbox negative/positive checks, crash recovery, auth/CSRF/origin, API flow, CLI child process and UI serving/CSP.
+- 119 tests across 24 test files (unit, contract, integration, daemon config, UI serving; Vitest), including real PTY, real process-tree kill against signal-ignoring child, real bwrap sandbox negative/positive checks and sandboxed tree-kill, crash recovery with PID-reuse guard, auth/CSRF/origin/session revocation, malformed-cookie resilience, API flow, Claude permission payload bridge, CLI child process and UI serving/CSP.
 - Complete documentation set: Architecture, Development, Deployment, Testing (+ strategy), Security, Operations, Platforms, Contracts, Adapters, Contributing, history, ADRs.
 - Real screenshots (dark + light) and hero images from a live browser session; canonical app icon master + generation script/manifest.
 - Static zero-JS showcase site scaffold in `web/` (CSP headers for Cloudflare Pages / Vercel static hosting) — not deployed.
 - Tauri 2 desktop, mobile and 3D visualization scaffolding notes only (not implemented).
 
+### Fixed (post-review hardening)
+- Stop/halt/budget-stop now discover and track descendant PIDs before the first signal and kill the entire sandboxed tree (inner bwrap + agent) — previously an outer bwrap exiting on SIGINT could leave sandboxed agents running.
+- Blank-scope agent/workspace budgets (including the "safe defaults") now accrue spend per agent/workspace and enforce correctly.
+- Malformed Cookie headers / malformed terminal paths on WebSocket upgrades are rejected with 4xx instead of throwing an uncaught error that could crash the daemon.
+- Claude Code permission-prompt payloads are normalized into real command/path requests for policy + approval UI; Claude interactive PTY input is plain text, not stream-json.
+- Spawn failures (missing binary) emit an exit error so runs settle as `failed`; adapters are probed before a run is created (`adapter_not_installed`).
+- Pending approvals auto-deny on run stop/failure/shutdown and expire at their TTL; late decisions rejected.
+- Agent-level unsandboxed opt-in now records an approval + event like workspace opt-in.
+- `startRun` enforces dependency readiness and serializes concurrent starts per task (no double-dispatch during async credential resolution).
+- Session listing/revocation fixed (short-id prefix) with a settings UI; recovery orphan sweep verifies process start time (PID-reuse safe) and refuses corrupt DBs (`quick_check`); engine is published only after recovery.
+- Node/harness binaries installed under `$HOME` are visible read-only inside the T1 sandbox; `OPENSTUDIO_SANDBOX_ALLOW_NETWORK=0` supported.
+- Costs computed locally are marked `estimated`; pricing table editable via API + Ledger UI; import validates entities and requires explicit merge/replace mode; documented env vars implemented and validated (`OPENSTUDIO_HALT_ON_START`, `OPENSTUDIO_LOG_LEVEL`); OpenAPI expanded for new routes (full handler-vs-spec conformance test is still outstanding).
+
 ### Known limitations
-- Windows native and macOS are T0 (no OS sandbox tier yet) and require explicit opt-in disclosure; macOS hardware validation pending.
+- Windows native and macOS are T0 (no OS sandbox tier yet) and require explicit opt-in disclosure; macOS/Windows CI runners are configured but not yet observed green (validation done on Linux/WSL).
 - Budgets are guardrails with bounded single-turn overshoot; strict zero-overshoot is out of scope (provider-side limits recommended).
 - Database/event log/terminal logs are plaintext under OS full-disk encryption; only the vault is application-encrypted.
-- Real harness model calls were not executed automatically (credentials + spend); adapter probes and argv/parsing are tested, live runs are an operator step.
+- Resource limits currently enforced: wall-clock timeout, concurrency caps, output/log caps, 1 MB WebSocket payloads. Memory/CPU/idle-time limits and log retention pruning are not yet enforced.
+- Real harness model calls were not executed automatically (credentials + spend); adapter probes, argv/parsing and bridge payloads are tested; live runs are an operator step.
+- No automated browser E2E/axe suite; UI verified by build, serving tests and a live browser session.
 - Tauri desktop shell, mobile client, 3D office and hosted website are not built/deployed.
 
 ## [Unreleased]

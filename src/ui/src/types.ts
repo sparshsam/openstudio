@@ -72,6 +72,7 @@ export interface AppData {
   layout: Workstation[];
   ledger: LedgerEntry[];
   ledgerSummary: LedgerSummary;
+  pricing: Record<string, { inputPerMillion: number; outputPerMillion: number }>;
   secrets: SecretMeta[];
   github: IntegrationInfo;
   vercel: IntegrationInfo;

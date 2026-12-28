@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase, runMigrations, SqliteStore, type OpenedDatabase } from '@openstudio/persistence';
-import { createVault } from '@openstudio/vault';
+import { createVault, type Vault } from '@openstudio/vault';
 import { createProcessHost } from '@openstudio/process-host';
 import { createGitPort } from '@openstudio/git-workspace';
 import { createFixtureAdapter } from '@openstudio/adapters-fixture';
@@ -13,7 +13,7 @@ import { createHermesAdapter } from '@openstudio/adapters-hermes';
 import { createCodexAdapter } from '@openstudio/adapters-codex';
 import { createEngine, OpenStudioError } from '@openstudio/engine';
 import type { Engine, EventBus, ProcessHost } from '@openstudio/engine';
-import type { EventEnvelope, IntegrationActionRequest, IntegrationActionResult, IntegrationPort } from '@openstudio/contracts';
+import type { AgentAdapter, EventEnvelope, IntegrationActionRequest, IntegrationActionResult, IntegrationPort } from '@openstudio/contracts';
 
 export class SimpleBus implements EventBus {
   events: EventEnvelope[] = [];
@@ -41,6 +41,9 @@ export interface HarnessOptions {
   behavior?: string;
   processHost?: ProcessHost;
   passphrase?: string;
+  lockedVault?: boolean;
+  deviceToken?: string;
+  extraAdapters?: AgentAdapter[];
 }
 
 export interface Harness {
@@ -52,6 +55,7 @@ export interface Harness {
   bus: SimpleBus;
   integration: FakeIntegration;
   processHost: ProcessHost;
+  vault: Vault;
   apiBaseUrl: string;
   close(): Promise<void>;
 }
@@ -88,7 +92,9 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const db = openDatabase(join(root, 'openstudio.db'));
   runMigrations(db.db);
   const store = new SqliteStore(db.db);
-  const vault = await createVault({ dataDir, passphrase: options.passphrase ?? 'test-passphrase-1234' });
+  const vault = options.lockedVault
+    ? await createVault({ dataDir, keychain: { kind: 'none', get: () => null, set: () => false } })
+    : await createVault({ dataDir, passphrase: options.passphrase ?? 'test-passphrase-1234' });
   const processHost = options.processHost ?? createProcessHost();
   const gitPort = createGitPort();
   const adapters = new Map();
@@ -96,6 +102,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   adapters.set('claude-code', createClaudeCodeAdapter());
   adapters.set('hermes', createHermesAdapter());
   adapters.set('codex', createCodexAdapter());
+  for (const extra of options.extraAdapters ?? []) adapters.set(extra.id, extra);
   const bus = new SimpleBus();
   const integration = new FakeIntegration();
 
@@ -139,6 +146,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     bus,
     dataDir,
     apiBaseUrl,
+    ...(options.deviceToken ? { deviceToken: options.deviceToken } : {}),
     repoRoot: process.cwd(),
   });
   engineRef.current = engine;
@@ -153,6 +161,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     bus,
     integration,
     processHost,
+    vault,
     apiBaseUrl,
     async close() {
       // Make sure no fixture agent is left running.

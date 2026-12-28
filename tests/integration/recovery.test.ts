@@ -123,6 +123,9 @@ describe('crash recovery', () => {
     const h = await createHarness({ behavior: 'complete' });
     try {
       const ws = await h.engine.addWorkspace({ repoPath: h.repo, name: 'demo' });
+      if (h.processHost.capabilities().sandboxTier === 'none') {
+        await h.engine.updateWorkspace(ws.id, { allowUnsandboxed: true });
+      }
       const agent = await h.engine.createAgent({ name: 'Builder', roleTemplate: 'implementer', adapterId: 'fixture', workspaceIds: [ws.id] });
       const task: Task = await h.engine.createTask({ workspaceId: ws.id, title: 'Rerun me', description: '', assigneeAgentId: agent.id });
       const now = new Date().toISOString();
@@ -177,4 +180,70 @@ describe('crash recovery', () => {
       await h.close();
     }
   }, 30000);
+
+  it('does not kill a process whose PID was reused by an unrelated program after a crash', async () => {
+    const h = await createHarness({ behavior: 'complete' });
+    const orphan = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { detached: true, stdio: 'ignore' });
+    orphan.unref();
+    try {
+      const ws = await h.engine.addWorkspace({ repoPath: h.repo, name: 'demo' });
+      const agent = await h.engine.createAgent({ name: 'Builder', roleTemplate: 'implementer', adapterId: 'fixture', workspaceIds: [ws.id] });
+      const task = await h.engine.createTask({ workspaceId: ws.id, title: 'Reused PID', description: '', assigneeAgentId: agent.id });
+      const now = new Date().toISOString();
+      const worktree = join(h.dataDir, 'worktrees', ws.id, 'run-reused');
+      mkdirSync(worktree, { recursive: true });
+      h.store.put('sessions', {
+        id: 'sess-reused',
+        agentId: agent.id,
+        workspaceId: ws.id,
+        runId: 'run-reused',
+        adapterId: 'fixture',
+        mode: 'managed',
+        status: 'live',
+        cwd: worktree,
+        sandboxTier: 'linux-namespaces',
+        recoveryState: 'none',
+        startedAt: now,
+      } satisfies Session);
+      h.store.put('runs', {
+        id: 'run-reused',
+        taskId: task.id,
+        agentId: agent.id,
+        sessionId: 'sess-reused',
+        workspaceId: ws.id,
+        branch: 'openstudio/reused',
+        worktreePath: worktree,
+        baseRef: 'main',
+        status: 'running',
+        sandboxTier: 'linux-namespaces',
+        mode: 'managed',
+        startedAt: now,
+        costUsd: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        usageSource: 'unavailable',
+      } satisfies Run);
+      h.store.put('processes', {
+        id: 'run-reused',
+        pid: orphan.pid,
+        sessionId: 'sess-reused',
+        runId: 'run-reused',
+        startedAt: now,
+        startTime: 'linux:not-the-same-start-time',
+      });
+      const recovery = await h.engine.recoverOnStartup();
+      expect(recovery.interruptedRuns).toContain('run-reused');
+      expect(recovery.orphanPids).not.toContain(orphan.pid);
+      expect(h.processHost.isAlive(orphan.pid!)).toBe(true);
+      expect(h.store.get('processes', 'run-reused')).toBeUndefined();
+      expect(h.engine.getRun('run-reused').status).toBe('interrupted');
+    } finally {
+      try {
+        process.kill(orphan.pid!, 'SIGKILL');
+      } catch {
+        /* already dead */
+      }
+      await h.close();
+    }
+  }, 20000);
 });

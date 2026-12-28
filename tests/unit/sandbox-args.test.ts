@@ -51,6 +51,19 @@ describe('bwrap argument builder', () => {
     }
   });
 
+  it('binds readOnlyHostPaths at the same absolute path (e.g. Node/harness binary dirs)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'os-hostro-'));
+    try {
+      const args = buildBwrapArgs({ tier: 'linux-namespaces', readOnlyHostPaths: [dir] }, ['true']);
+      const idx = args.indexOf(dir);
+      expect(idx).toBeGreaterThan(0);
+      expect(args[idx - 1]).toBe('--ro-bind');
+      expect(args[idx + 1]).toBe(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('allows network by default and sets private HOME', () => {
     const args = buildBwrapArgs({ tier: 'linux-namespaces', allowNetwork: true }, ['true']);
     expect(args).not.toContain('--unshare-net');

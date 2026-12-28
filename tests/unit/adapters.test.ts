@@ -73,6 +73,14 @@ describe('claude code adapter', () => {
     expect(err.some((e) => e.type === 'error')).toBe(true);
   });
 
+  it('uses plain PTY input in interactive mode and stream-json only in managed mode', () => {
+    const adapter = createClaudeCodeAdapter();
+    expect(adapter.initialInput?.(spec({ mode: 'interactive' }))).toBe('# Task: Add feature\nImplement it.\r');
+    expect(adapter.initialInput?.(spec({ mode: 'managed' }))).toContain('"type":"user"');
+    expect(adapter.encodeInput?.('hello', 'interactive')).toBe('hello\r');
+    expect(adapter.encodeInput?.('hello', 'managed')).toContain('"type":"user"');
+  });
+
   it('lists harness config paths', () => {
     expect(adapter.harnessPaths()).toContain('~/.claude');
   });

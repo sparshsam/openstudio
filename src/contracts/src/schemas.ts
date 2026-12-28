@@ -510,7 +510,19 @@ export const CompleteRunRequestSchema = Type.Object({ summary: Type.Optional(Typ
 export const MigrateRunRequestSchema = Type.Object({
   action: Type.Union([Type.Literal('resume'), Type.Literal('cancel'), Type.Literal('rerun')]),
 });
-export const ImportRequestSchema = Type.Object({ dirPath: Type.String({ minLength: 1 }) });
+export const ImportRequestSchema = Type.Object({
+  dirPath: Type.String({ minLength: 1 }),
+  mode: Type.Optional(Type.Union([Type.Literal('merge'), Type.Literal('empty')])),
+});
+export const PricingTableSchema = Type.Record(
+  Type.String(),
+  Type.Object({
+    inputPerMillion: Type.Number({ minimum: 0 }),
+    outputPerMillion: Type.Number({ minimum: 0 }),
+  }),
+);
+export const SetPricingRequestSchema = Type.Object({ pricing: PricingTableSchema });
+export type PricingTable = Static<typeof PricingTableSchema>;
 
 /** Runtime validator backed by TypeBox Value.Check. */
 export function validate<T extends TSchema>(schema: T, value: unknown): value is Static<T> {

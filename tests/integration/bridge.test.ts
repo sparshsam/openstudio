@@ -71,10 +71,23 @@ describe('agent bridge MCP server', () => {
     const approvalBody = JSON.parse((approval.result as { content: { text: string }[] }).content[0].text);
     expect(approvalBody.behavior).toBe('allow');
 
-    expect(requests).toHaveLength(2);
+    // Claude Code --permission-prompt-tool payload shape.
+    send({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'approve', arguments: { tool_name: 'Bash', input: { command: 'npm install lodash' } } },
+    });
+    const claudeApproval = await waitFor(5);
+    const claudeBody = JSON.parse((claudeApproval.result as { content: { text: string }[] }).content[0].text);
+    expect(claudeBody.behavior).toBe('allow');
+    expect(claudeBody.updatedInput).toEqual({ command: 'npm install lodash' });
+
+    expect(requests).toHaveLength(3);
     expect(requests[0].path).toBe('/v1/bridge/task_complete');
     expect(requests[0].auth).toBe('Bearer bridge-secret-token');
     expect(requests[0].body).toEqual({ summary: 'done' });
+    expect(requests[2].body).toEqual({ tool_name: 'Bash', input: { command: 'npm install lodash' }, timeoutMs: 300000 });
 
     child.stdin.end();
     child.kill('SIGTERM');

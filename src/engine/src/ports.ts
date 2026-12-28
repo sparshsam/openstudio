@@ -60,6 +60,8 @@ export interface EngineDeps {
   dataDir: string;
   apiBaseUrl: string;
   bridgeServerCommand?: { command: string; args: string[] };
+  /** Device token to persist into the vault once it is unlocked by a UI passphrase. */
+  deviceToken?: string;
   /** Absolute path to the repository `src` root (for resolving fixture/bridge scripts). */
   repoRoot?: string;
   logger?: Logger;

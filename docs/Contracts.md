@@ -50,7 +50,8 @@
 | Policies/Budgets | `GET/POST /v1/policies`; `PATCH/DELETE /v1/policies/:id`; `GET/POST /v1/budgets`; `PATCH/DELETE /v1/budgets/:id` |
 | Ledger/Knowledge | `GET /v1/ledger`; `GET /v1/ledger/summary`; `GET/POST /v1/knowledge`; `PATCH/DELETE /v1/knowledge/:id` |
 | Providers/Vault/Adapters | `GET/POST /v1/providers`; `PATCH/DELETE /v1/providers/:id`; `GET /v1/vault/secrets`; `PUT/DELETE /v1/vault/secrets/:ref`; `POST /v1/vault/unlock {passphrase}`; `GET /v1/adapters`; `POST /v1/adapters/:id/probe` |
-| Integrations/Layout | `GET/PUT/DELETE /v1/integrations/:kind`; `POST /v1/integrations/:kind/actions {action, params?}`; `GET/PUT /v1/layout` |
+| Integrations/Layout/Pricing | `GET/PUT/DELETE /v1/integrations/:kind`; `POST /v1/integrations/:kind/actions {action, params?}`; `GET/PUT /v1/layout`; `GET/PUT /v1/pricing` (`{pricing: {model|"default": {inputPerMillion, outputPerMillion}}}`) |
+| Import/Export | `POST /v1/export` → `{dirPath, files}`; `POST /v1/import {dirPath, mode?: "merge"|"empty"}` — `mode` is required when the target studio is non-empty (`409 import_conflict`); every entity is validated against its schema (`400 invalid_import`) |
 | Bridge (per-run token) | `POST /v1/bridge/{task_complete,request_input,propose_task,propose_knowledge,report_progress,approve}` |
 | WebSockets | `WS /v1/events`; `WS /v1/terminals/:sessionId` (frames: `{type:"input",data}`, `{type:"resize",cols,rows}` → server sends `{type:"history",data}` and `{type:"data",data}`) |
 
@@ -59,6 +60,7 @@ Errors use RFC 9457 `application/problem+json` with `{type, title, status, detai
 ## Auth summary
 
 - `POST /v1/auth/pair` is public but still checks `Host` (loopback) and `Origin` (allowlist when present). It sets `os_session=<token>; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`.
+- `GET /v1/auth/sessions` lists hashed sessions (12-char prefixes, kind, createdAt); `DELETE /v1/auth/sessions/:id` revokes by prefix/full hash and returns 404 when nothing matched.
 - All other `/v1/*` routes require a valid session cookie or `Authorization: Bearer <device token>`.
 - Cookie-authenticated non-GET requests require `x-openstudio-csrf: 1`.
 - `/v1/bridge/*` accepts only a per-run bridge bearer token (no cookie session).

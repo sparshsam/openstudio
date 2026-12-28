@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { createHarness, waitFor, type Harness } from '../fixtures/engine-harness.ts';
 import { createProcessHost } from '@openstudio/process-host';
-import { OpenStudioError } from '@openstudio/contracts';
+import { OpenStudioError, type AgentAdapter } from '@openstudio/contracts';
 
 let prevGrace: string | undefined;
 beforeAll(() => {
@@ -14,8 +14,15 @@ afterAll(() => {
   else process.env.OPENSTUDIO_STOP_GRACE_MS = prevGrace;
 });
 
-async function setup(h: Harness, opts: { title?: string; description?: string; roleTemplate?: string } = {}) {
+async function maybeOptIn(h: Harness, workspaceId: string) {
+  if (h.processHost.capabilities().sandboxTier === 'none') {
+    await h.engine.updateWorkspace(workspaceId, { allowUnsandboxed: true });
+  }
+}
+
+async function setup(h: Harness, opts: { title?: string; description?: string; roleTemplate?: string; autoOptIn?: boolean } = {}) {
   const ws = await h.engine.addWorkspace({ repoPath: h.repo, name: 'demo' });
+  if (opts.autoOptIn !== false) await maybeOptIn(h, ws.id);
   const agent = await h.engine.createAgent({
     name: 'Builder',
     roleTemplate: opts.roleTemplate ?? 'implementer',
@@ -142,6 +149,10 @@ describe('engine orchestration', () => {
       );
       const pid = Number(started.find((e) => e.runId === run.id)!.data.pid);
       expect(h.processHost.isAlive(pid)).toBe(true);
+      const descendants =
+        h.processHost.capabilities().sandboxTier === 'linux-namespaces'
+          ? await waitFor(() => h.processHost.descendants(pid), (d) => d.length > 0, 5000, 'sandbox descendants discovered')
+          : [];
 
       const result = await h.engine.halt('test halt');
       expect(result.halted).toBe(true);
@@ -149,6 +160,12 @@ describe('engine orchestration', () => {
       expect(h.engine.isHalted()).toBe(true);
       expect(h.engine.getRun(run.id).status).toBe('halted');
       await waitFor(() => h.processHost.isAlive(pid), (alive) => !alive, 5000, 'pid dead after halt');
+      await waitFor(
+        () => [pid, ...descendants].every((p) => !h.processHost.isAlive(p)),
+        (allDead) => allDead,
+        5000,
+        'all sandboxed tree processes dead after halt',
+      );
       expect(h.engine.listEvents().some((e) => e.type === 'engine.halted')).toBe(true);
 
       await expect(h.engine.startRun({ taskId: task.id })).rejects.toMatchObject({ code: 'engine_halted' });
@@ -208,13 +225,25 @@ describe('engine orchestration', () => {
     expect(noSandboxHost.capabilities().sandboxTier).toBe('none');
     const h = await createHarness({ behavior: 'complete', processHost: noSandboxHost });
     try {
-      const { ws, task } = await setup(h);
+      const { ws, task } = await setup(h, { autoOptIn: false });
       await expect(h.engine.startRun({ taskId: task.id })).rejects.toMatchObject({ code: 'sandbox_unavailable' });
 
       await h.engine.updateWorkspace(ws.id, { allowUnsandboxed: true });
       const approvals = await h.engine.listApprovals();
       expect(approvals.some((a) => a.actionType === 'sandbox_opt_in' && a.status === 'approved')).toBe(true);
       expect(h.engine.listEvents().some((e) => e.type === 'sandbox.opt_in')).toBe(true);
+
+      // Agent-level opt-in is recorded with the same audit trail.
+      const direct = await h.engine.createAgent({
+        name: 'Direct',
+        roleTemplate: 'implementer',
+        adapterId: 'fixture',
+        workspaceIds: [ws.id],
+        allowUnsandboxed: true,
+      });
+      const allApprovals = await h.engine.listApprovals();
+      expect(allApprovals.some((a) => a.actionType === 'sandbox_opt_in' && a.agentId === direct.id && a.status === 'approved')).toBe(true);
+      expect(h.engine.listEvents().some((e) => e.type === 'sandbox.opt_in' && e.data.agentId === direct.id)).toBe(true);
 
       const run = await h.engine.startRun({ taskId: task.id });
       expect(run.sandboxTier).toBe('none');
@@ -267,6 +296,153 @@ describe('engine orchestration', () => {
       await h.close();
     }
   }, 20000);
+
+  it('expires pending approvals after their TTL and refuses late decisions', async () => {
+    const prev = process.env.OPENSTUDIO_APPROVAL_TTL_MS;
+    process.env.OPENSTUDIO_APPROVAL_TTL_MS = '120';
+    const h = await createHarness({ behavior: 'dirty' });
+    try {
+      const { task } = await setup(h);
+      const run = await h.engine.startRun({ taskId: task.id });
+      const dirty = await waitFor(() => h.engine.getRun(run.id), (r) => r.status === 'needs_commit', 20000, 'needs_commit');
+      const approval = await h.engine.requestSnapshotCommit(dirty.id);
+      const expired = await waitFor(() => h.engine.getApproval(approval.id), (a) => a.status === 'expired', 5000, 'approval expired');
+      expect(expired.status).toBe('expired');
+      await expect(h.engine.decideApproval(approval.id, { decision: 'approve' })).rejects.toMatchObject({ code: 'conflict' });
+      expect(h.engine.listEvents().some((e) => e.type === 'approval.expired')).toBe(true);
+    } finally {
+      await h.close();
+      if (prev === undefined) delete process.env.OPENSTUDIO_APPROVAL_TTL_MS;
+      else process.env.OPENSTUDIO_APPROVAL_TTL_MS = prev;
+    }
+  }, 30000);
+
+  it('auto-denies pending approvals when a run is stopped', async () => {
+    const h = await createHarness({ behavior: 'need_approval' });
+    try {
+      const { task } = await setup(h);
+      const run = await h.engine.startRun({ taskId: task.id });
+      const pending = await waitFor(() => h.engine.listApprovals({ status: 'pending' }), (l) => l.length === 1, 15000, 'pending');
+      await h.engine.stopRun(run.id);
+      expect(h.engine.getApproval(pending[0].id).status).toBe('auto_denied');
+      expect(h.engine.getRun(run.id).status).toBe('cancelled');
+    } finally {
+      await h.close();
+    }
+  }, 30000);
+
+  it('rejects startRun while dependencies are unfinished and auto-dispatches onto the dependency branch once done', async () => {
+    const h = await createHarness({ behavior: 'complete' });
+    try {
+      const { ws, agent } = await setup(h);
+      const a = await h.engine.createTask({ workspaceId: ws.id, title: 'Task A', description: '', assigneeAgentId: agent.id });
+      const b = await h.engine.createTask({ workspaceId: ws.id, title: 'Task B', description: '', assigneeAgentId: agent.id, dependsOn: [a.id] });
+      await expect(h.engine.startRun({ taskId: b.id })).rejects.toMatchObject({ code: 'dependency_not_done' });
+      const runA = await h.engine.startRun({ taskId: a.id });
+      await waitFor(() => h.engine.getRun(runA.id), (r) => r.status === 'completed', 20000, 'A complete');
+      await h.engine.updateTask(a.id, { status: 'done' });
+      const runs = await waitFor(() => h.engine.listRuns(), (list) => list.some((r) => r.taskId === b.id), 10000, 'B auto-dispatched');
+      const runB = runs.find((r) => r.taskId === b.id)!;
+      expect(runB.baseRef).toBe(runA.branch);
+      await waitFor(() => h.engine.getRun(runB.id), (r) => r.status === 'completed', 20000, 'B complete');
+    } finally {
+      await h.close();
+    }
+  }, 40000);
+
+  it('allows only one concurrent startRun per task while provider credentials are being resolved', async () => {
+    const h = await createHarness({ behavior: 'sleep:250' });
+    try {
+      const ws = await h.engine.addWorkspace({ repoPath: h.repo, name: 'demo' });
+      await maybeOptIn(h, ws.id);
+      const provider = await h.engine.createProvider({ name: 'OR', kind: 'openrouter', credentialRef: 'prov.key' });
+      await h.engine.setSecret('prov.key', 'sk-test-secret');
+      const agent = await h.engine.createAgent({
+        name: 'Builder',
+        roleTemplate: 'implementer',
+        adapterId: 'fixture',
+        workspaceIds: [ws.id],
+        providerProfileId: provider.id,
+      });
+      const task = await h.engine.createTask({ workspaceId: ws.id, title: 'Race', description: '', assigneeAgentId: agent.id });
+      const results = await Promise.allSettled([h.engine.startRun({ taskId: task.id }), h.engine.startRun({ taskId: task.id })]);
+      const fulfilled = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter((r) => r.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({ code: 'conflict' });
+      const run = (fulfilled[0] as PromiseFulfilledResult<{ id: string }>).value;
+      expect((await h.engine.listRuns()).filter((r) => r.taskId === task.id)).toHaveLength(1);
+      await waitFor(() => h.engine.getRun(run.id), (r) => r.status === 'completed', 20000, 'race run complete');
+    } finally {
+      await h.close();
+    }
+  }, 40000);
+
+  it('settles a run as failed when the adapter binary cannot be spawned', async () => {
+    const missingAdapter: AgentAdapter = {
+      id: 'missing',
+      name: 'Missing harness',
+      contractVersion: 1,
+      capabilities: {
+        structuredEvents: true,
+        approvalBridge: 'none',
+        usageReporting: false,
+        sessionResume: false,
+        modelSelection: false,
+        providerSelection: false,
+        interactivePty: false,
+      },
+      probe: () => ({ installed: true, version: 'missing' }),
+      buildStart: () => ({ argv: ['/nonexistent/os-missing-binary'], cwd: '/tmp', env: { PATH: process.env.PATH ?? '' }, pty: null }),
+      parseOutput: () => [],
+      harnessPaths: () => [],
+    };
+    const h = await createHarness({ behavior: 'complete', extraAdapters: [missingAdapter] });
+    try {
+      const ws = await h.engine.addWorkspace({ repoPath: h.repo, name: 'demo' });
+      await maybeOptIn(h, ws.id);
+      const agent = await h.engine.createAgent({ name: 'Ghost', roleTemplate: 'implementer', adapterId: 'missing', workspaceIds: [ws.id] });
+      const task = await h.engine.createTask({ workspaceId: ws.id, title: 'No binary', description: '', assigneeAgentId: agent.id });
+      const run = await h.engine.startRun({ taskId: task.id });
+      const failed = await waitFor(() => h.engine.getRun(run.id), (r) => r.status === 'failed', 10000, 'spawn failure settled');
+      expect(failed.error).toBeTruthy();
+      expect((await h.engine.getState()).activeRuns).toBe(0);
+      expect((await h.engine.listAgents()).find((a) => a.id === agent.id)!.status).toBe('idle');
+      expect((await h.engine.getTask(task.id)).status).toBe('failed');
+    } finally {
+      await h.close();
+    }
+  }, 20000);
+
+  it('marks locally calculated costs as estimated and uses the editable pricing table', async () => {
+    const h = await createHarness({ behavior: 'usage_tokens_only' });
+    try {
+      const { task } = await setup(h);
+      await h.engine.setPricing({ default: { inputPerMillion: 1, outputPerMillion: 2 } });
+      const run = await h.engine.startRun({ taskId: task.id });
+      await waitFor(() => h.engine.getRun(run.id), (r) => r.status === 'completed', 20000, 'usage run complete');
+      const ledger = await h.engine.listLedger();
+      expect(ledger).toHaveLength(1);
+      expect(ledger[0].costUsd).toBe(0.002);
+      expect(ledger[0].source).toBe('estimated');
+      expect((await h.engine.getPricing()).default.inputPerMillion).toBe(1);
+    } finally {
+      await h.close();
+    }
+  }, 30000);
+
+  it('persists the device token into the vault when a locked vault is unlocked later', async () => {
+    const h = await createHarness({ behavior: 'complete', lockedVault: true, deviceToken: 'device-token-xyz' });
+    try {
+      expect((await h.engine.vaultStatus()).locked).toBe(true);
+      await h.engine.unlockVault('passphrase-for-test');
+      expect((await h.engine.vaultStatus()).locked).toBe(false);
+      expect(await h.vault.getSecret('device_token')).toBe('device-token-xyz');
+    } finally {
+      await h.close();
+    }
+  }, 15000);
 
   it('exposes sandbox opt-in error type and guards', async () => {
     const h = await createHarness({ behavior: 'complete' });

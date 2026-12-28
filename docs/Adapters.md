@@ -45,6 +45,7 @@ Every run gets a scoped random bridge token (only its SHA-256 hash is held in me
 
 - MCP stdio server `src/bridge/mcp-server.mjs` — tools `task_complete`, `request_input`, `propose_task`, `propose_knowledge`, `report_progress`, `approve`.
 - CLI fallback `src/bridge/agent-cli.mjs` — `node agent-cli.mjs <tool> '<json>'` or `--key value`.
+- `approve` accepts both `{request, summary, risk}` and Claude Code's `{tool_name, input}` payload; unknown/extra output from adapters is surfaced as `raw_output` events (never silently dropped).
 
 Env injected into the harness and its children: `OPENSTUDIO_API_URL`, `OPENSTUDIO_BRIDGE_TOKEN`, `OPENSTUDIO_RUN_ID`, `OPENSTUDIO_SESSION_ID`, `OPENSTUDIO_TASK_ID`, `OPENSTUDIO_BRIDGE_CLI`. The token can only call `/v1/bridge/*` for its run; it cannot approve requests, spawn runs, or read the vault.
 
@@ -57,8 +58,8 @@ Completion rule: a run completes when `task_complete` is called (summary recorde
 - Probe: `claude --version`; `harnessPaths`: `~/.claude`, `~/.claude.json`.
 - Managed argv: `claude --print --verbose --output-format stream-json --input-format stream-json --permission-mode default --permission-prompt-tool mcp__openstudio__approve --append-system-prompt <instructions+bridge> [--mcp-config <inline JSON>] [--model <m>] [--resume <handle> | --session-id <sessionId>]`.
 - Initial input: a stream-json user message containing the context bundle; `encodeInput` encodes messages the same way.
-- Approval bridge: permission prompts are answered by the `openstudio` MCP `approve` tool, which the bridge server forwards to `/v1/bridge/approve`; the engine classifies the action against the agent's policy (allow/deny immediately or create a pending approval the bridge long-polls). **No `--dangerously-skip-permissions` / `bypassPermissions`.**
-- Interactive mode: `claude --permission-mode default --append-system-prompt … --mcp-config … [--model] [--resume]` in a PTY; prompt written as initial input.
+- Approval bridge: permission prompts are answered by the `openstudio` MCP `approve` tool. Claude Code invokes it with its permission-prompt payload (`tool_name`, `input`); the bridge forwards that to `/v1/bridge/approve`, the engine normalizes it (`normalizeBridgeApprovalArgs`): Bash `command` is tokenized into argv for policy classification, Write/Edit `file_path` outside the run worktree is flagged `outsideWorktree`; policy allows/denies immediately or creates a pending approval the bridge long-polls, and the tool returns `{behavior:"allow", updatedInput}` or `{behavior:"deny", message}`. **No `--dangerously-skip-permissions` / `bypassPermissions`.**
+- Interactive mode: `claude --permission-mode default --append-system-prompt … --mcp-config … [--model] [--resume]` in a PTY; prompt written as plain text + CR (stream-json blobs are used only in managed mode).
 - Parsing (stream-json): `system/init` → `session_handle`; `assistant` content text → `assistant_message`; `tool_use` → `tool_call`; `user.tool_result` → `tool_result`; `result` → `session_handle`, `usage` (input_tokens/output_tokens, `total_cost_usd` → reported cost) or `error` when `is_error`/subtype error.
 
 ### Hermes Agent (`hermes`) — `hermes` 0.22+
@@ -78,7 +79,7 @@ Completion rule: a run completes when `task_complete` is called (summary recorde
 
 ### Fixture (`fixture`) — dev/test only
 
-Enabled only with `OPENSTUDIO_ENABLE_FIXTURE=1` (or `--fixture`). Behaviour chosen by `OPENSTUDIO_FIXTURE_BEHAVIOR`: `complete` (default), `commit`, `dirty`, `usage`, `need_approval`, `fail`, `hang`, `sleep:<ms>`. It is a real node process using the real bridge, sandbox, worktree and ledger — but makes **no model calls**. Never enable in production.
+Enabled only with `OPENSTUDIO_ENABLE_FIXTURE=1` (or `--fixture`). Behaviour chosen by `OPENSTUDIO_FIXTURE_BEHAVIOR`: `complete` (default), `commit`, `dirty`, `usage`, `usage_tokens_only`, `need_approval`, `fail`, `hang`, `sleep:<ms>`. It is a real node process using the real bridge, sandbox, worktree and ledger — but makes **no model calls**. Never enable in production.
 
 ## Writing an adapter
 

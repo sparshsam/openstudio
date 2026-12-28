@@ -1,5 +1,5 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   OpenStudioError,
@@ -19,6 +19,7 @@ import {
   type Approval,
   type Budget,
   type ContextBundle,
+  type EntityCollection,
   type EventEnvelope,
   type KnowledgeEntry,
   type LedgerEntry,
@@ -34,7 +35,10 @@ import {
 } from '@openstudio/contracts';
 import type { Static, TSchema } from '@sinclair/typebox';
 import {
+  AgentSchema,
+  ApprovalSchema,
   BudgetSchema,
+  ContextBundleSchema,
   CreateAgentRequestSchema,
   CreateBudgetRequestSchema,
   CreateKnowledgeRequestSchema,
@@ -43,12 +47,25 @@ import {
   CreateTaskRequestSchema,
   CreateWorkspaceRequestSchema,
   DecideApprovalRequestSchema,
+  ImportRequestSchema,
+  IntegrationSchema,
+  KnowledgeEntrySchema,
   LayoutUpdateSchema,
+  LedgerEntrySchema,
   PolicyRuleSchema,
+  PolicySchema,
+  ProviderProfileSchema,
+  RunSchema,
+  SessionSchema,
+  SetPricingRequestSchema,
+  TaskSchema,
   UpdateAgentRequestSchema,
   UpdateKnowledgeRequestSchema,
   UpdateTaskRequestSchema,
   UpdateWorkspaceRequestSchema,
+  WorkspaceSchema,
+  WorkstationSchema,
+  type PricingTable,
 } from '@openstudio/contracts';
 import { buildContextBundle } from './context.ts';
 import { isTaskReady, validateDependencies } from './dag.ts';
@@ -56,8 +73,93 @@ import { evaluateBudgets } from './budget.ts';
 import { classifyAction, type ProposedAction } from './policy.ts';
 import { canTransition, isTerminalRunStatus } from './state.ts';
 import { ROLE_TEMPLATES, getRoleTemplate } from './templates.ts';
-import { systemClock, type EngineDeps, type Logger } from './ports.ts';
+import { systemClock, type Clock, type EngineDeps, type Logger } from './ports.ts';
 import type { SessionStartSpec } from '@openstudio/contracts';
+
+type EmitFn = (
+  type: string,
+  data: Record<string, unknown>,
+  ctx?: Record<string, string | undefined>,
+) => EventEnvelope;
+
+interface ApprovalDecisionNotice {
+  id: string;
+  decision: 'approve' | 'deny' | 'expired';
+  note?: string;
+}
+
+/** Splits a shell-like command string into argv tokens without invoking a shell. */
+export function tokenizeCommand(command: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quote: '"' | "'" | null = null;
+  let has = false;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else if (ch === '\\' && quote === '"' && i + 1 < command.length) {
+        cur += command[++i];
+      } else {
+        cur += ch;
+      }
+      has = true;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      has = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (has) {
+        out.push(cur);
+        cur = '';
+        has = false;
+      }
+      continue;
+    }
+    cur += ch;
+    has = true;
+  }
+  if (has) out.push(cur);
+  return out;
+}
+
+/**
+ * Normalizes bridge approval arguments. Supports both OpenStudio's fixture/generic
+ * shape ({request, summary, risk}) and Claude Code's --permission-prompt-tool payload
+ * ({tool_name, input, tool_use_id}).
+ */
+export function normalizeBridgeApprovalArgs(
+  args: Record<string, unknown>,
+  worktreePath?: string,
+): { request: Record<string, unknown>; summary: string; risk: Approval['risk'] } {
+  if (typeof args.tool_name === 'string') {
+    const toolName = args.tool_name;
+    const input = (args.input && typeof args.input === 'object' ? args.input : {}) as Record<string, unknown>;
+    const request: Record<string, unknown> = { tool_name: toolName, input };
+    let summary = `Claude Code requests permission: ${toolName}`;
+    if (typeof input.command === 'string') {
+      const argv = tokenizeCommand(input.command);
+      if (argv.length) request.argv = argv;
+      summary = `Run command: ${input.command.slice(0, 200)}`;
+    } else if (typeof input.file_path === 'string') {
+      const outside = !!worktreePath && !input.file_path.startsWith(worktreePath);
+      request.path = input.file_path;
+      request.outsideWorktree = outside;
+      summary = `${toolName} ${input.file_path}${outside ? ' (outside worktree)' : ''}`;
+    } else if (typeof input.url === 'string') {
+      summary = `Fetch ${input.url}`;
+    }
+    return { request, summary, risk: 'medium' };
+  }
+  const request = (args.request && typeof args.request === 'object' ? args.request : {}) as Record<string, unknown>;
+  const summary = String(args.summary ?? 'Approve action');
+  const risk: Approval['risk'] = args.risk === 'low' || args.risk === 'medium' || args.risk === 'high' ? args.risk : 'medium';
+  return { request, summary, risk };
+}
 
 interface ProcessRecordDoc {
   id: string;
@@ -65,6 +167,7 @@ interface ProcessRecordDoc {
   sessionId: string;
   runId: string;
   startedAt: string;
+  startTime?: string;
 }
 
 interface ActiveProc {
@@ -161,14 +264,16 @@ export class Engine {
   private readonly dataDir: string;
   private readonly apiBaseUrl: string;
   private readonly repoRoot: string;
-  private readonly clock = systemClock;
+  private readonly clock: Clock;
   private readonly logger: Logger;
   private readonly activeProcs = new Map<string, ActiveProc>();
   private readonly bridgeTokens = new Map<string, { runId: string; sessionId: string; agentId: string; taskId: string; workspaceId: string }>();
   private readonly activity = new Map<string, ActivityItem>();
   private readonly terminalBuffers = new Map<string, { chunks: string[]; bytes: number; logPath: string }>();
   private readonly approvalResolvers = new Map<string, (decision: 'approve' | 'deny' | 'expired', note?: string) => void>();
+  private readonly approvalTimers = new Map<string, NodeJS.Timeout>();
   private readonly thresholdNotified = new Set<string>();
+  private readonly startingTasks = new Set<string>();
 
   constructor(private readonly deps: EngineDeps) {
     this.store = deps.store;
@@ -182,6 +287,7 @@ export class Engine {
     this.apiBaseUrl = deps.apiBaseUrl;
     this.repoRoot = deps.repoRoot ?? process.cwd();
     this.logger = deps.logger ?? { debug() {}, info() {}, warn() {}, error() {} };
+    this.clock = deps.clock ?? systemClock;
     mkdirSync(join(this.dataDir, 'logs'), { recursive: true });
     mkdirSync(join(this.dataDir, 'worktrees'), { recursive: true });
     mkdirSync(join(this.dataDir, 'exports'), { recursive: true });
@@ -212,11 +318,7 @@ export class Engine {
     return state?.halted === true;
   }
 
-  private commit<T>(
-    fn: (
-      emit: (type: string, data: Record<string, unknown>, ctx?: Record<string, string | undefined>) => EventEnvelope,
-    ) => T,
-  ): T {
+  private commit<T>(fn: (emit: EmitFn) => T): T {
     const pending: EventEnvelope[] = [];
     const emit = (
       type: string,
@@ -235,6 +337,103 @@ export class Engine {
 
   private publishTransient(type: string, data: Record<string, unknown>, ctx: Record<string, string | undefined> = {}): void {
     this.bus.publish(makeEvent(type, data, { ...ctx, ts: this.clock.iso() }));
+  }
+
+  private clearApprovalTimer(id: string): void {
+    const timer = this.approvalTimers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      this.approvalTimers.delete(id);
+    }
+  }
+
+  /** Lazily expires a pending approval whose TTL has elapsed. Returns true if it is (now) expired. */
+  private expireApprovalIfDue(id: string): boolean {
+    const approval = this.store.get<Approval>('approvals', id);
+    if (!approval) return false;
+    if (approval.status === 'expired') return true;
+    if (approval.status !== 'pending') return false;
+    if (!approval.expiresAt || Date.parse(approval.expiresAt) > this.clock.now()) return false;
+    this.clearApprovalTimer(id);
+    this.commit((emit) => {
+      const current = this.store.get<Approval>('approvals', id);
+      if (!current || current.status !== 'pending') return;
+      current.status = 'expired';
+      current.decidedAt = this.clock.iso();
+      current.note = current.note ?? 'Expired before a decision';
+      this.store.put('approvals', current);
+      emit('approval.expired', { approvalId: id }, { runId: current.runId, agentId: current.agentId });
+    });
+    const resolver = this.approvalResolvers.get(id);
+    if (resolver) {
+      this.approvalResolvers.delete(id);
+      resolver('expired', 'Approval expired');
+    }
+    return true;
+  }
+
+  private autoDenyPendingApprovals(
+    emit: EmitFn,
+    filter: (approval: Approval) => boolean,
+    reason: string,
+    decisions: ApprovalDecisionNotice[],
+    decidedBy = 'system',
+  ): void {
+    const now = this.clock.iso();
+    for (const approval of this.store.list<Approval>('approvals')) {
+      if (approval.status !== 'pending' || !filter(approval)) continue;
+      approval.status = 'auto_denied';
+      approval.decidedBy = decidedBy;
+      approval.decidedAt = now;
+      approval.note = reason;
+      this.store.put('approvals', approval);
+      this.clearApprovalTimer(approval.id);
+      decisions.push({ id: approval.id, decision: 'deny', note: reason });
+      emit('approval.decided', { approvalId: approval.id, status: 'auto_denied', decidedBy }, { runId: approval.runId, agentId: approval.agentId });
+    }
+  }
+
+  private resolveApprovalDecisions(decisions: ApprovalDecisionNotice[]): void {
+    for (const d of decisions) {
+      const resolver = this.approvalResolvers.get(d.id);
+      if (resolver) {
+        this.approvalResolvers.delete(d.id);
+        resolver(d.decision, d.note);
+      }
+    }
+  }
+
+  private recordSandboxOptIn(
+    emit: EmitFn,
+    subject: { workspaceId?: string; agentId?: string; label: string },
+  ): void {
+    const now = this.clock.iso();
+    const caps = this.processHost.capabilities();
+    const approval: Approval = {
+      id: createId(),
+      actionType: 'sandbox_opt_in',
+      request: {
+        kind: 'sandbox_opt_in',
+        workspaceId: subject.workspaceId ?? null,
+        agentId: subject.agentId ?? null,
+        reason: caps.sandboxReason,
+      },
+      risk: 'high',
+      summary: `Unsandboxed execution enabled for ${subject.label}`,
+      status: 'approved',
+      decidedBy: 'operator',
+      decidedAt: now,
+      note: 'Explicit operator opt-in to run without an OS-enforced sandbox',
+      createdAt: now,
+    };
+    if (subject.workspaceId) approval.workspaceId = subject.workspaceId;
+    if (subject.agentId) approval.agentId = subject.agentId;
+    this.store.put('approvals', approval);
+    emit(
+      'sandbox.opt_in',
+      { workspaceId: subject.workspaceId ?? null, agentId: subject.agentId ?? null, approvalId: approval.id },
+      { workspaceId: subject.workspaceId, agentId: subject.agentId },
+    );
   }
 
   // ---- system state ---------------------------------------------------------
@@ -275,6 +474,7 @@ export class Engine {
         approval.note = 'Auto-denied by emergency halt';
         approval.decidedBy = 'halt';
         this.store.put('approvals', approval);
+        this.clearApprovalTimer(approval.id);
         emit('approval.decided', { approvalId: approval.id, status: 'auto_denied', decidedBy: 'halt' }, { runId: approval.runId });
         const resolver = this.approvalResolvers.get(approval.id);
         if (resolver) {
@@ -350,26 +550,7 @@ export class Engine {
       this.store.put('workspaces', workspace);
       emit('workspace.updated', { workspace }, { workspaceId: workspace.id });
       if (!before && workspace.allowUnsandboxed) {
-        const now = this.clock.iso();
-        const approval: Approval = {
-          id: createId(),
-          workspaceId: workspace.id,
-          actionType: 'sandbox_opt_in',
-          request: {
-            kind: 'sandbox_opt_in',
-            workspaceId: workspace.id,
-            reason: this.processHost.capabilities().sandboxReason,
-          },
-          risk: 'high',
-          summary: `Unsandboxed execution enabled for workspace "${workspace.name}"`,
-          status: 'approved',
-          decidedBy: 'operator',
-          decidedAt: now,
-          note: 'Explicit operator opt-in to run without an OS-enforced sandbox',
-          createdAt: now,
-        };
-        this.store.put('approvals', approval);
-        emit('sandbox.opt_in', { workspaceId: workspace.id, approvalId: approval.id }, { workspaceId: workspace.id });
+        this.recordSandboxOptIn(emit, { workspaceId: workspace.id, label: `workspace "${workspace.name}"` });
       }
       return workspace;
     });
@@ -452,6 +633,9 @@ export class Engine {
       }
       this.store.put('agents', agent);
       emit('agent.created', { agent }, { agentId });
+      if (agent.allowUnsandboxed === true) {
+        this.recordSandboxOptIn(emit, { agentId, workspaceId: workspaceIds[0], label: `agent "${agent.name}"` });
+      }
       if (workspaceIds[0]) {
         const existing = this.store.list<Workstation>('workstations');
         const workstation: Workstation = {
@@ -481,6 +665,7 @@ export class Engine {
     if (parsed.status && parsed.status !== agent.status && !canTransition('agent', agent.status, parsed.status)) {
       throw conflict(`Invalid agent transition ${agent.status} → ${parsed.status}`);
     }
+    const beforeAllowUnsandboxed = agent.allowUnsandboxed === true;
     return this.commit((emit) => {
       if (parsed.name !== undefined) agent.name = parsed.name;
       if (parsed.instructions !== undefined) agent.instructions = parsed.instructions;
@@ -493,6 +678,9 @@ export class Engine {
       if (parsed.status !== undefined) agent.status = parsed.status;
       this.store.put('agents', agent);
       emit('agent.updated', { agent }, { agentId: id });
+      if (agent.allowUnsandboxed === true && !beforeAllowUnsandboxed) {
+        this.recordSandboxOptIn(emit, { agentId: id, workspaceId: agent.workspaceIds[0], label: `agent "${agent.name}"` });
+      }
       return agent;
     });
   }
@@ -522,7 +710,9 @@ export class Engine {
     const entry = [...this.activeProcs.values()].find((p) => p.agentId === agentId);
     if (!entry) throw conflict('Agent has no live session');
     const adapter = this.adapters.get(entry.adapterId);
-    const payload = adapter?.encodeInput ? adapter.encodeInput(message) : message + (entry.pty ? '\r' : '\n');
+    const payload = adapter?.encodeInput
+      ? adapter.encodeInput(message, entry.pty ? 'interactive' : 'managed')
+      : message + (entry.pty ? '\r' : '\n');
     entry.handle.write(payload);
     this.commit((emit) => {
       emit('agent.message', { agentId, message, sessionId: entry.sessionId, runId: entry.runId }, { agentId, sessionId: entry.sessionId, runId: entry.runId });
@@ -732,6 +922,35 @@ export class Engine {
   }): Promise<Run> {
     if (this.isHaltedState()) throw policyBlocked('engine_halted', 'Engine is halted — resume before dispatching runs');
     const task = this.getTask(input.taskId);
+    if (this.startingTasks.has(task.id)) throw conflict('Task is already starting');
+    if (this.findActiveRunForTask(task.id)) throw conflict('Task already has an active run');
+    if (task.dependsOn.length) {
+      const tasks = this.store.list<Task>('tasks');
+      const blocking = task.dependsOn.filter((depId) => {
+        const dep = tasks.find((t) => t.id === depId);
+        return !dep || dep.status !== 'done';
+      });
+      if (blocking.length) {
+        const titles = blocking.map((id) => tasks.find((t) => t.id === id)?.title ?? id);
+        throw badRequest(`Task is blocked by unfinished dependencies: ${titles.join(', ')}`, 'dependency_not_done');
+      }
+    }
+    this.startingTasks.add(task.id);
+    try {
+      return await this.startRunInternal(input);
+    } finally {
+      this.startingTasks.delete(task.id);
+    }
+  }
+
+  private async startRunInternal(input: {
+    taskId: string;
+    agentId?: string;
+    mode?: AdapterMode;
+    resumeFromRunId?: string;
+  }): Promise<Run> {
+    if (this.isHaltedState()) throw policyBlocked('engine_halted', 'Engine is halted — resume before dispatching runs');
+    const task = this.getTask(input.taskId);
     const agentId = input.agentId ?? task.assigneeAgentId;
     if (!agentId) throw badRequest('Task has no assigned agent');
     const agent = this.getAgent(agentId);
@@ -774,6 +993,10 @@ export class Engine {
     }
     if (mode === 'interactive' && !adapter.capabilities.interactivePty) {
       throw badRequest(`Adapter ${adapter.id} does not support interactive PTY mode`);
+    }
+    const probe = await adapter.probe();
+    if (!probe.installed) {
+      throw badRequest(`${adapter.name} is not installed or not on PATH${probe.notes ? ` (${probe.notes})` : ''}`, 'adapter_not_installed');
     }
 
     const caps = this.processHost.capabilities();
@@ -949,6 +1172,16 @@ export class Engine {
     const readOnlyPaths = sandboxed
       ? [...[mcpServerHostPath, agentCliHostPath], ...supportFiles].filter((p) => existsSync(p))
       : [];
+    const hostReadDirs = new Set<string>();
+    if (probe.executablePath) {
+      hostReadDirs.add(dirname(probe.executablePath));
+      try {
+        hostReadDirs.add(dirname(realpathSync(probe.executablePath)));
+      } catch {
+        /* keep original */
+      }
+    }
+    const readOnlyHostPaths = [...hostReadDirs].filter((d) => d && d !== '/');
     const startSpec: SessionStartSpec = {
       runId,
       sessionId,
@@ -980,6 +1213,7 @@ export class Engine {
     try {
       procSpec = resumeHandle ? adapter.buildResume!(resumeHandle, startSpec, mode) : adapter.buildStart(startSpec, mode);
     } catch (err) {
+      this.bridgeTokens.delete(bridgeTokenHash);
       this.failRunBeforeSpawn(runId, sessionId, agentId, task.id, workspace.id, `Adapter setup failed: ${(err as Error).message}`);
       throw err;
     }
@@ -996,7 +1230,8 @@ export class Engine {
         ...(gitDir ? { gitDir } : {}),
         harnessPaths: adapter.harnessPaths(),
         readOnlyPaths,
-        allowNetwork: true,
+        readOnlyHostPaths,
+        allowNetwork: this.numSetting('sandboxAllowNetwork', 1) !== 0,
       },
     };
 
@@ -1040,7 +1275,15 @@ export class Engine {
       session.status = 'live';
       session.lastHeartbeatAt = runningNow;
       this.store.put('sessions', session);
-      const procRecord: ProcessRecordDoc = { id: runId, pid: handle.pid, sessionId, runId, startedAt: runningNow };
+      const startTime = this.processHost.processStartTime(handle.pid);
+      const procRecord: ProcessRecordDoc = {
+        id: runId,
+        pid: handle.pid,
+        sessionId,
+        runId,
+        startedAt: runningNow,
+        ...(startTime ? { startTime } : {}),
+      };
       this.store.put('processes', procRecord);
       emit('run.started', { runId, taskId: task.id, agentId, sessionId, pid: handle.pid, sandboxTier: tier, mode }, { runId, sessionId, taskId: task.id, agentId, workspaceId: workspace.id });
       emit('session.started', { sessionId, runId }, { sessionId, runId, agentId });
@@ -1149,14 +1392,20 @@ export class Engine {
         break;
       }
       case 'session_handle': {
-        const session = this.store.get<Session>('sessions', entry.sessionId);
-        if (session) {
+        this.commit((emit) => {
+          const session = this.store.get<Session>('sessions', entry.sessionId);
+          if (!session) return;
           session.adapterSessionHandle = ev.handle;
           this.store.put('sessions', session);
-          this.commit((emit) => {
-            emit('run.status', { runId: entry.runId, sessionId: entry.sessionId, adapterSessionHandle: ev.handle }, { runId: entry.runId, sessionId: entry.sessionId });
-          });
-        }
+          emit('run.status', { runId: entry.runId, sessionId: entry.sessionId, adapterSessionHandle: ev.handle }, { runId: entry.runId, sessionId: entry.sessionId });
+        });
+        break;
+      }
+      case 'raw_output': {
+        const data = this.vault.redactText(ev.data).slice(0, 1000);
+        this.commit((emit) => {
+          emit('run.output', { runId: entry.runId, kind: 'raw', data }, { runId: entry.runId, sessionId: entry.sessionId, taskId: entry.taskId, agentId: entry.agentId });
+        });
         break;
       }
       case 'error': {
@@ -1175,7 +1424,6 @@ export class Engine {
       case 'status':
       case 'approval_request':
       case 'terminal_output':
-      case 'raw_output':
       default:
         break;
     }
@@ -1194,7 +1442,8 @@ export class Engine {
     const model = ev.model ?? agent.model;
     const reportedCost = ev.costUsd;
     const costUsd = reportedCost !== undefined ? reportedCost : this.estimateCost(model, ev.inputTokens, ev.outputTokens);
-    const source: LedgerEntry['source'] = ev.source === 'estimated' || reportedCost === undefined ? ev.source : 'adapter_reported';
+    // Costs calculated from the local pricing table (or unknown, 0) are always marked estimated.
+    const source: LedgerEntry['source'] = reportedCost !== undefined ? 'adapter_reported' : 'estimated';
     const ledgerEntry: LedgerEntry = {
       id: createId(),
       runId: run.id,
@@ -1255,6 +1504,19 @@ export class Engine {
     return ((inputTokens * (price.inputPerMillion ?? 0)) + (outputTokens * (price.outputPerMillion ?? 0))) / 1_000_000;
   }
 
+  async getPricing(): Promise<PricingTable> {
+    return this.jsonSetting<PricingTable>('pricing') ?? {};
+  }
+
+  async setPricing(pricing: Record<string, unknown>): Promise<PricingTable> {
+    const parsed = parseWith(SetPricingRequestSchema, { pricing });
+    const value = parsed.pricing as PricingTable;
+    this.commit(() => {
+      this.store.setSetting('pricing', JSON.stringify(value));
+    });
+    return value;
+  }
+
   private appendTerminal(sessionId: string, chunk: string): void {
     let buf = this.terminalBuffers.get(sessionId);
     if (!buf) {
@@ -1308,7 +1570,7 @@ export class Engine {
     }
   }
 
-  private async handleExit(runId: string, info: { code: number | null; signal: string | null }): Promise<void> {
+  private async handleExit(runId: string, info: { code: number | null; signal: string | null; error?: string }): Promise<void> {
     const entry = this.activeProcs.get(runId);
     if (!entry) return;
     this.activeProcs.delete(runId);
@@ -1356,6 +1618,7 @@ export class Engine {
     }
     const completed = entry.completionRequested;
     const now = this.clock.iso();
+    const approvalDecisions: ApprovalDecisionNotice[] = [];
 
     this.commit((emit) => {
       const current = this.store.get<Run>('runs', runId)!;
@@ -1397,7 +1660,10 @@ export class Engine {
         emit('run.needs_attention', { runId, reason: 'no_completion_signal' }, { runId, sessionId: entry.sessionId, taskId: current.taskId, agentId: entry.agentId });
       } else {
         current.status = 'failed';
-        current.error = current.error ?? `Process exited with code ${info.code ?? 'null'}${info.signal ? ` (signal ${info.signal})` : ''}`;
+        current.error =
+          current.error ??
+          info.error ??
+          `Process exited with code ${info.code ?? 'null'}${info.signal ? ` (signal ${info.signal})` : ''}`;
         this.store.put('runs', current);
         if (task && task.status === 'in_progress' && canTransition('task', task.status, 'failed')) {
           task.status = 'failed';
@@ -1408,8 +1674,10 @@ export class Engine {
         emit('run.failed', { runId, error: current.error }, { runId, sessionId: entry.sessionId, taskId: current.taskId, agentId: entry.agentId });
       }
       void agent;
+      this.autoDenyPendingApprovals(emit, (a) => a.runId === runId, `Run ${current.status}`, approvalDecisions, 'system');
       this.markAgentIdleIfFree(entry.agentId, emit);
     });
+    this.resolveApprovalDecisions(approvalDecisions);
   }
 
   private markAgentIdleIfFree(
@@ -1433,6 +1701,7 @@ export class Engine {
     if (!run || isTerminalRunStatus(run.status)) return run;
     const entry = this.activeProcs.get(runId);
     const now = this.clock.iso();
+    const approvalDecisions: ApprovalDecisionNotice[] = [];
     this.commit((emit) => {
       const current = this.store.get<Run>('runs', runId)!;
       if (isTerminalRunStatus(current.status)) return;
@@ -1455,8 +1724,10 @@ export class Engine {
         emit('session.ended', { sessionId: session.id }, { sessionId: session.id, runId });
       }
       emit(eventForStop(status), { runId, taskId: current.taskId, agentId: current.agentId, reason: message ?? status }, { runId, sessionId: current.sessionId, taskId: current.taskId, agentId: current.agentId, workspaceId: current.workspaceId });
+      this.autoDenyPendingApprovals(emit, (a) => a.runId === runId, `Run ${status}: ${message ?? status}`, approvalDecisions, 'system');
       this.markAgentIdleIfFree(current.agentId, emit);
     });
+    this.resolveApprovalDecisions(approvalDecisions);
     this.bridgeTokens.delete(entry?.bridgeTokenHash ?? '');
     if (entry) {
       this.activity.delete(entry.agentId);
@@ -1471,16 +1742,36 @@ export class Engine {
     entry.killPromise = (async () => {
       const pid = entry.handle.pid;
       if (!pid) return;
+      const tracked = new Set<number>([pid]);
+      const collect = (): void => {
+        for (const d of this.processHost.descendants(pid)) tracked.add(d);
+        for (const t of [...tracked]) {
+          if (t === pid) continue;
+          for (const d of this.processHost.descendants(t)) tracked.add(d);
+        }
+      };
+      const anyAlive = (): boolean => [...tracked].some((t) => this.processHost.isAlive(t));
       const grace = Math.max(50, this.numSetting('stopGraceMs', 5000));
+      const stage = async (signal: NodeJS.Signals): Promise<void> => {
+        // Re-scan descendants BEFORE signalling the leader: sandboxed children live in their own
+        // session/PID tree and would be reparented (and lost) if the outer bwrap exits first.
+        collect();
+        await this.processHost.killTree(pid, signal, { include: [...tracked] });
+      };
       try {
-        await this.processHost.killTree(pid, 'SIGINT');
+        await stage('SIGINT');
         await sleep(grace);
-        if (!this.processHost.isAlive(pid)) return;
-        await this.processHost.killTree(pid, 'SIGTERM');
+        if (anyAlive()) await stage('SIGTERM');
         await sleep(grace);
-        if (!this.processHost.isAlive(pid)) return;
-        await this.processHost.killTree(pid, 'SIGKILL');
-        await sleep(100);
+        if (anyAlive()) {
+          await stage('SIGKILL');
+          await sleep(Math.min(grace, 250));
+          if (anyAlive()) {
+            collect();
+            await this.processHost.killTree(pid, 'SIGKILL', { include: [...tracked] });
+            await sleep(100);
+          }
+        }
       } catch {
         /* best effort */
       }
@@ -1495,11 +1786,16 @@ export class Engine {
     return stopped ?? run;
   }
 
-  /** Stops every active run and waits for process trees to exit (graceful daemon shutdown). */
+  /** Stops every active run, waits for process trees to exit, and auto-denies pending approvals. */
   async shutdownActiveRuns(): Promise<void> {
     const runIds = [...this.activeProcs.keys()];
     for (const runId of runIds) this.stopRunInternal(runId, 'cancelled', 'Daemon stopped');
     await Promise.all(runIds.map((runId) => this.activeProcs.get(runId)?.killPromise ?? Promise.resolve()));
+    const decisions: ApprovalDecisionNotice[] = [];
+    this.commit((emit) => {
+      this.autoDenyPendingApprovals(emit, () => true, 'Daemon stopped', decisions, 'shutdown');
+    });
+    this.resolveApprovalDecisions(decisions);
   }
 
   async completeRunManually(runId: string, summary?: string): Promise<Run> {
@@ -1563,8 +1859,7 @@ export class Engine {
     const entry = [...this.activeProcs.values()].find((p) => p.sessionId === sessionId);
     if (!entry) throw conflict('Session has no live process');
     const adapter = this.adapters.get(entry.adapterId);
-    const payload = data.endsWith('\n') || data.endsWith('\r') ? data : data;
-    entry.handle.write(adapter?.encodeInput && !entry.pty ? adapter.encodeInput(payload.replace(/\r?\n$/, '')) : payload);
+    entry.handle.write(adapter?.encodeInput && !entry.pty ? adapter.encodeInput(data.replace(/\r?\n$/, ''), 'managed') : data);
   }
 
   async resizeTerminal(sessionId: string, cols: number, rows: number): Promise<void> {
@@ -1613,7 +1908,10 @@ export class Engine {
     return this.stopRun(session.runId);
   }
 
-  async recoverRun(runId: string, action: 'resume' | 'cancel' | 'rerun'): Promise<Run> {
+  async recoverRun(runId: string, action: 'resume' | 'cancel' | 'rerun' | string): Promise<Run> {
+    if (!['resume', 'cancel', 'rerun'].includes(action)) {
+      throw badRequest(`Invalid recovery action: ${String(action)}`);
+    }
     const run = this.getRun(runId);
     if (action === 'cancel') {
       if (!['interrupted', 'needs_attention', 'needs_commit'].includes(run.status)) {
@@ -1687,15 +1985,23 @@ export class Engine {
       this.store.put('approvals', approval);
       emit('approval.requested', { approval }, { runId: approval.runId, agentId: approval.agentId, workspaceId: approval.workspaceId });
     });
+    const dueIn = Math.max(0, Date.parse(approval.expiresAt!) - this.clock.now());
+    const timer = setTimeout(() => this.expireApprovalIfDue(approval.id), dueIn);
+    timer.unref?.();
+    this.approvalTimers.set(approval.id, timer);
     return approval;
   }
 
   async listApprovals(filter?: { status?: string }): Promise<Approval[]> {
+    for (const a of this.store.list<Approval>('approvals')) {
+      if (a.status === 'pending') this.expireApprovalIfDue(a.id);
+    }
     const all = this.store.list<Approval>('approvals').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     return filter?.status ? all.filter((a) => a.status === filter.status) : all;
   }
 
   getApproval(id: string): Approval {
+    this.expireApprovalIfDue(id);
     const approval = this.store.get<Approval>('approvals', id);
     if (!approval) throw notFound('Approval');
     return approval;
@@ -1705,6 +2011,7 @@ export class Engine {
     const parsed = parseWith(DecideApprovalRequestSchema, input);
     const approval = this.getApproval(id);
     if (approval.status !== 'pending') throw conflict(`Approval is already ${approval.status}`);
+    this.clearApprovalTimer(id);
     const now = this.clock.iso();
     const newStatus: Approval['status'] = parsed.decision === 'approve' ? 'approved' : 'denied';
     const updated = this.commit((emit) => {
@@ -1843,17 +2150,28 @@ export class Engine {
   }
 
   private async bridgeApprove(entry: ActiveProc, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const request = (args.request && typeof args.request === 'object' ? args.request : {}) as Record<string, unknown>;
-    const summary = String(args.summary ?? 'Approve action');
-    const risk: Approval['risk'] = args.risk === 'low' || args.risk === 'medium' || args.risk === 'high' ? args.risk : 'medium';
     const timeoutMs = Math.max(1000, Number(args.timeoutMs ?? this.numSetting('approvalTtlMs', 300_000)));
     const run = this.store.get<Run>('runs', entry.runId);
+    const normalized = normalizeBridgeApprovalArgs(args, run?.worktreePath);
+    const request = normalized.request;
+    const summary = normalized.summary;
+    const risk = normalized.risk;
     const agent = this.store.get<Agent>('agents', entry.agentId);
     const policy = agent ? this.store.get<Policy>('policies', agent.permissionPolicyId) : undefined;
     const argv = Array.isArray(request.argv) ? request.argv.map(String) : undefined;
-    const proposed: ProposedAction = argv ? { kind: 'command', argv } : { kind: 'other' };
+    let proposed: ProposedAction;
+    if (argv && argv.length > 0) {
+      proposed = { kind: 'command', argv };
+    } else if (typeof request.path === 'string') {
+      proposed = { kind: 'path_write', path: request.path, outsideWorktree: request.outsideWorktree === true };
+    } else if (typeof request.tool_name === 'string' && /bash|shell|terminal|exec/i.test(request.tool_name)) {
+      proposed = { kind: 'command', argv: [] };
+    } else {
+      proposed = { kind: 'other' };
+    }
     const decision = classifyAction(policy?.rules ?? [], proposed);
-    const actionType: Approval['actionType'] = argv ? 'command' : 'other';
+    const actionType: Approval['actionType'] =
+      proposed.kind === 'command' ? 'command' : proposed.kind === 'path_write' ? 'path' : 'other';
 
     if (decision === 'deny' || decision === 'allow') {
       const now = this.clock.iso();
@@ -2173,6 +2491,16 @@ export class Engine {
       if (err instanceof OpenStudioError) throw err;
       throw new OpenStudioError(401, 'vault_wrong_passphrase', (err as Error).message);
     }
+    // If the daemon started with a locked vault it generated an ephemeral device token; persist it now
+    // so CLI commands (halt/status/...) keep working after a UI unlock.
+    if (this.deps.deviceToken) {
+      try {
+        const existing = await this.vault.getSecret('device_token');
+        if (!existing) await this.vault.setSecret('device_token', this.deps.deviceToken);
+      } catch {
+        /* best effort */
+      }
+    }
     this.commit((emit) => {
       emit('vault.unlocked', {});
     });
@@ -2392,42 +2720,75 @@ export class Engine {
     return { dirPath, files: ['data.json', 'EXPORT.md'] };
   }
 
-  async importData(dirPath: string): Promise<{ imported: Record<string, number> }> {
+  async importData(dirPath: string, opts: { mode?: 'merge' | 'empty' } = {}): Promise<{ imported: Record<string, number> }> {
+    parseWith(ImportRequestSchema, { dirPath, ...(opts.mode ? { mode: opts.mode } : {}) });
     const dataFile = join(dirPath, 'data.json');
     if (!existsSync(dataFile)) throw badRequest(`No data.json found in ${dirPath}`);
-    const parsed = JSON.parse(readFileSync(dataFile, 'utf8')) as { schemaVersion?: number; data?: Record<string, unknown[]> };
+    let parsed: { schemaVersion?: number; data?: Record<string, unknown[]> };
+    try {
+      parsed = JSON.parse(readFileSync(dataFile, 'utf8')) as { schemaVersion?: number; data?: Record<string, unknown[]> };
+    } catch {
+      throw badRequest('Export data.json is not valid JSON', 'invalid_import');
+    }
     if (parsed.schemaVersion !== 1) throw badRequest(`Unsupported export schema version: ${String(parsed.schemaVersion)}`);
     const data = parsed.data ?? {};
-    const collections: Record<string, 'workspaces' | 'agents' | 'workstations' | 'tasks' | 'runs' | 'sessions' | 'approvals' | 'policies' | 'budgets' | 'ledger' | 'knowledge' | 'contextBundles' | 'providers' | 'integrations'> = {
-      workspaces: 'workspaces',
-      agents: 'agents',
-      workstations: 'workstations',
-      tasks: 'tasks',
-      runs: 'runs',
-      sessions: 'sessions',
-      approvals: 'approvals',
-      policies: 'policies',
-      budgets: 'budgets',
-      ledger: 'ledger',
-      knowledge: 'knowledge',
-      contextBundles: 'contextBundles',
-      providers: 'providers',
-      integrations: 'integrations',
-    };
+    const collections: { key: string; collection: EntityCollection; schema: TSchema }[] = [
+      { key: 'workspaces', collection: 'workspaces', schema: WorkspaceSchema },
+      { key: 'agents', collection: 'agents', schema: AgentSchema },
+      { key: 'workstations', collection: 'workstations', schema: WorkstationSchema },
+      { key: 'tasks', collection: 'tasks', schema: TaskSchema },
+      { key: 'runs', collection: 'runs', schema: RunSchema },
+      { key: 'sessions', collection: 'sessions', schema: SessionSchema },
+      { key: 'approvals', collection: 'approvals', schema: ApprovalSchema },
+      { key: 'policies', collection: 'policies', schema: PolicySchema },
+      { key: 'budgets', collection: 'budgets', schema: BudgetSchema },
+      { key: 'ledger', collection: 'ledger', schema: LedgerEntrySchema },
+      { key: 'knowledge', collection: 'knowledge', schema: KnowledgeEntrySchema },
+      { key: 'contextBundles', collection: 'contextBundles', schema: ContextBundleSchema },
+      { key: 'providers', collection: 'providers', schema: ProviderProfileSchema },
+      { key: 'integrations', collection: 'integrations', schema: IntegrationSchema },
+    ];
+    // Validate the whole export before writing anything.
+    const validated: Record<string, object[]> = {};
+    for (const { key, schema } of collections) {
+      const items = Array.isArray(data[key]) ? data[key] : [];
+      const out: object[] = [];
+      for (let index = 0; index < items.length; index++) {
+        const item = items[index];
+        if (!item || typeof item !== 'object' || !validate(schema, item)) {
+          throw badRequest(`Invalid ${key} entry at index ${index} in export — schema validation failed`, 'invalid_import');
+        }
+        out.push(item as object);
+      }
+      validated[key] = out;
+    }
+    const targetNonEmpty =
+      this.store.list('workspaces').length > 0 ||
+      this.store.list('agents').length > 0 ||
+      this.store.list('tasks').length > 0 ||
+      this.store.list('runs').length > 0;
+    if (targetNonEmpty && !opts.mode) {
+      throw conflict(
+        'Import target is not empty — pass mode "merge" (overwrite by id) or "empty" (replace all data)',
+        'import_conflict',
+      );
+    }
+    const mode = opts.mode ?? 'empty';
     const counts: Record<string, number> = {};
     this.commit((emit) => {
-      for (const [key, collection] of Object.entries(collections)) {
-        const items = Array.isArray(data[key]) ? data[key] : [];
-        let count = 0;
-        for (const item of items) {
-          if (item && typeof item === 'object') {
-            this.store.put(collection, item);
-            count++;
+      if (mode === 'empty') {
+        for (const { collection } of collections) {
+          for (const item of this.store.list<{ id?: string; kind?: string }>(collection)) {
+            const id = item.id ?? item.kind;
+            if (id) this.store.delete(collection, id);
           }
         }
-        counts[key] = count;
       }
-      emit('data.imported', { counts });
+      for (const { key, collection } of collections) {
+        for (const item of validated[key]) this.store.put(collection, item);
+        counts[key] = validated[key].length;
+      }
+      emit('data.imported', { counts, mode });
     });
     return { imported: counts };
   }
@@ -2437,13 +2798,28 @@ export class Engine {
   async recoverOnStartup(): Promise<{ interruptedRuns: string[]; orphanPids: number[] }> {
     const orphanPids: number[] = [];
     for (const rec of this.store.list<ProcessRecordDoc>('processes')) {
-      if (rec.pid && rec.pid !== process.pid && this.processHost.isAlive(rec.pid)) {
-        try {
-          await this.processHost.killTree(rec.pid, 'SIGKILL');
-          orphanPids.push(rec.pid);
-        } catch {
-          /* best effort */
+      if (!rec.pid || rec.pid === process.pid || !this.processHost.isAlive(rec.pid)) {
+        this.store.delete('processes', rec.id);
+        continue;
+      }
+      // Verify the process is the one we started (guard against PID reuse after a crash/reboot).
+      if (rec.startTime) {
+        const current = this.processHost.processStartTime(rec.pid);
+        if (current === null || current !== rec.startTime) {
+          this.store.delete('processes', rec.id);
+          continue;
         }
+      }
+      try {
+        await this.processHost.killTree(rec.pid, 'SIGKILL');
+        await sleep(100);
+        if (this.processHost.isAlive(rec.pid)) {
+          // Still alive — keep the record so the next startup retries; do not loop here.
+          continue;
+        }
+        orphanPids.push(rec.pid);
+      } catch {
+        continue;
       }
       this.store.delete('processes', rec.id);
     }
@@ -2488,6 +2864,7 @@ export class Engine {
         approval.decidedAt = now;
         approval.note = 'Auto-denied: engine restarted';
         this.store.put('approvals', approval);
+        this.clearApprovalTimer(approval.id);
         emit('approval.decided', { approvalId: approval.id, status: 'auto_denied', decidedBy: 'recovery' }, { runId: approval.runId, agentId: approval.agentId });
       }
       emit('recovery.completed', { interruptedRuns, orphanPids });

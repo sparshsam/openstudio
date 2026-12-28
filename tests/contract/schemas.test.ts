@@ -128,5 +128,8 @@ describe('contracts', () => {
     expect(yaml).toContain('/v1/control/halt');
     expect(yaml).toContain('/v1/approvals/{id}/decide');
     expect(yaml).toContain('/v1/auth/pair');
+    for (const path of ['/v1/state', '/v1/version', '/v1/auth/pairing-code', '/v1/auth/sessions', '/v1/pricing', '/v1/runs/{id}/recover', '/v1/runs/{id}/snapshot-commit', '/v1/runs/{id}/diff', '/v1/sessions/{id}/terminal', '/v1/bridge/{tool}']) {
+      expect(yaml).toContain(path);
+    }
   });
 });

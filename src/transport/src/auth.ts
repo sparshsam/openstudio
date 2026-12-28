@@ -69,9 +69,13 @@ export class AuthService {
 
   revokeSession(shortOrFullId: string): boolean {
     const sessions = this.store.list<AuthSessionDoc>('authSessions');
-    const match = sessions.find((s) => s.id === shortOrFullId);
-    if (!match) return false;
-    return this.store.delete('authSessions', match.id);
+    const exact = sessions.find((s) => s.id === shortOrFullId);
+    if (exact) return this.store.delete('authSessions', exact.id);
+    if (shortOrFullId.length >= 8) {
+      const matches = sessions.filter((s) => s.id.startsWith(shortOrFullId));
+      if (matches.length === 1) return this.store.delete('authSessions', matches[0].id);
+    }
+    return false;
   }
 
   revokeCurrentToken(token: string): boolean {

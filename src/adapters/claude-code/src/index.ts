@@ -52,12 +52,14 @@ export function createClaudeCodeAdapter(): AgentAdapter {
     },
 
     initialInput(spec: SessionStartSpec): string {
+      if (spec.mode === 'interactive') return `${spec.contextPrompt}\r`;
       // Managed stream-json expects user messages as newline-delimited JSON.
       const message = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: spec.contextPrompt }] } };
       return JSON.stringify(message) + '\n';
     },
 
-    encodeInput(message: string): string {
+    encodeInput(message: string, mode = 'managed'): string {
+      if (mode === 'interactive') return `${message}\r`;
       const payload = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: message }] } };
       return JSON.stringify(payload) + '\n';
     },

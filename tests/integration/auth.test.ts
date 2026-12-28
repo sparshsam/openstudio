@@ -7,6 +7,7 @@ import WebSocket from 'ws';
 import { startDaemon, type DaemonHandle } from '@openstudio/daemon';
 
 let root: string;
+let webCookie = '';
 let daemon: DaemonHandle;
 let base: string;
 
@@ -94,6 +95,7 @@ describe('local transport authentication and origin protection', () => {
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('SameSite=Strict');
     const cookie = setCookie.split(';')[0];
+    webCookie = cookie;
 
     // Reusing the same one-time code fails.
     const reuse = await fetch(`${base}/v1/auth/pair`, {
@@ -162,5 +164,53 @@ describe('local transport authentication and origin protection', () => {
     }
     expect(received.some((m) => m.includes('engine.resumed'))).toBe(true);
     ws.close();
+  });
+
+  it('treats malformed cookies and paths as unauthorized/bad requests without crashing', async () => {
+    const badCookieHttp = await rawRequest({
+      method: 'GET',
+      path: '/v1/workspaces',
+      headers: { Cookie: 'os_session=%' },
+    });
+    expect(badCookieHttp.status).toBe(401);
+
+    const badCookieWs = await new Promise<number>((resolvePromise) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${daemon.port}/v1/events`, { headers: { Cookie: 'os_session=%' } });
+      ws.on('unexpected-response', (_req, res) => resolvePromise(res.statusCode ?? 0));
+      ws.on('open', () => resolvePromise(0));
+      ws.on('error', () => resolvePromise(-1));
+    });
+    expect([400, 401]).toContain(badCookieWs);
+
+    const badPath = await new Promise<number>((resolvePromise) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${daemon.port}/v1/terminals/%ZZ`, {
+        headers: { authorization: `Bearer ${daemon.deviceToken}` },
+      });
+      ws.on('unexpected-response', (_req, res) => resolvePromise(res.statusCode ?? 0));
+      ws.on('open', () => resolvePromise(0));
+      ws.on('error', () => resolvePromise(-1));
+    });
+    expect(badPath).toBe(400);
+    const health = await fetch(`${base}/v1/health`);
+    expect(health.status).toBe(200);
+  });
+
+  it('lists sessions and revokes one by its short id', async () => {
+    const auth = { authorization: `Bearer ${daemon.deviceToken}` };
+    const before = (await (await fetch(`${base}/v1/auth/sessions`, { headers: auth })).json()) as { id: string; kind: string }[];
+    const web = before.find((s) => s.kind === 'web');
+    expect(web).toBeTruthy();
+    // Cookie still works before revocation.
+    const pre = await fetch(`${base}/v1/workspaces`, { headers: { cookie: webCookie } });
+    expect(pre.status).toBe(200);
+
+    const del = await fetch(`${base}/v1/auth/sessions/${encodeURIComponent(web!.id)}`, { method: 'DELETE', headers: auth });
+    expect(del.status).toBe(204);
+    const after = (await (await fetch(`${base}/v1/auth/sessions`, { headers: auth })).json()) as { id: string }[];
+    expect(after.some((s) => s.id === web!.id)).toBe(false);
+    const post = await fetch(`${base}/v1/workspaces`, { headers: { cookie: webCookie } });
+    expect(post.status).toBe(401);
+    const unknown = await fetch(`${base}/v1/auth/sessions/does-not-exist`, { method: 'DELETE', headers: auth });
+    expect(unknown.status).toBe(404);
   });
 });

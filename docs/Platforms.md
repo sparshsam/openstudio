@@ -33,7 +33,7 @@ Nothing in the local daemon depends on Vercel or any cloud host. The hosted show
 - Install bubblewrap inside the distro: `sudo apt-get update && sudo apt-get install -y bubblewrap`; verify with `scripts/doctor.sh` (runs a real `bwrap` probe).
 - The daemon's data dir defaults to `~/.local/share/openstudio` inside WSL; the browser on Windows uses `http://127.0.0.1:<port>` and stays paired via the cookie stored in the browser (session hashes live in the WSL SQLite DB).
 - Because WSL typically has no Secret Service, start the daemon with `OPENSTUDIO_VAULT_PASSPHRASE` set (or unlock in Settings after pairing). The CLI reads the device token from the vault using the same env var; alternatively export `OPENSTUDIO_DEVICE_TOKEN`.
-- Worktrees live under the data dir inside ext4; the repository's `.git` is bind-mounted read-write into the sandbox so commits work; the rest of `/home` is not visible.
+- Worktrees live under the data dir inside ext4; the repository's `.git` is bind-mounted read-write into the sandbox so commits work; the rest of `/home` is not visible except read-only bind mounts of the Node installation directory and the harness executable's real directory (so CLIs installed under `$HOME` via nvm/volta/local bin can run).
 
 ### Windows native notes
 
@@ -71,4 +71,4 @@ Nothing in the local daemon depends on Vercel or any cloud host. The hosted show
 - [ ] Real harness probe shows installed version (`openstudio adapters` or Settings → Adapters)
 - [ ] (Operator opt-in) one real harness run on a scratch repo with provider credentials
 
-Recorded results: see `docs/HISTORY.md`.
+Recorded results: see `docs/HISTORY.md`. Validation in this release was performed on **Linux/WSL** only; Windows-native and macOS runs are pending real hardware. The CI matrix is configured for all three platforms but has not been observed green on macOS/Windows yet.

@@ -43,12 +43,12 @@ OPENSTUDIO_VAULT_PASSPHRASE='…' node bin/openstudio.mjs start [--port 4477]
 
 - UI header **Stop** (two-step confirm) → `POST /v1/control/halt`.
 - CLI: `openstudio halt --reason "…"` → CLI: `openstudio resume`.
-- Effect: persisted halted state; no new dispatch (`engine_halted`); pending approvals auto-denied; active runs marked `halted`; every process tree killed (SIGINT → grace → SIGTERM → grace → SIGKILL). Resume requires an explicit human action.
+- Effect: persisted halted state; no new dispatch (`engine_halted`); pending approvals auto-denied; active runs marked `halted`; every process tree (including sandboxed inner bwrap and agent descendants) killed (SIGINT → grace → SIGTERM → grace → SIGKILL, descendants tracked before the first signal). Stop and budget-breached stops auto-deny that run's pending approvals too. Resume requires an explicit human action.
 
 ## Crash recovery
 
 If the daemon dies hard (power loss, `SIGKILL`, OOM):
-1. Start the daemon again. Startup reconciliation kills still-alive recorded PIDs, marks active runs `interrupted`, sessions `interrupted` (`recoverable` when the adapter supports resume and a session handle was stored, otherwise `needs_attention`), tasks `blocked`, agents idle, pending approvals `auto_denied`.
+1. Start the daemon again. Startup runs `PRAGMA quick_check` before migrations; startup reconciliation kills still-alive recorded PIDs only when their recorded process start time matches (PID reuse from an unrelated program is left alone), marks active runs `interrupted`, sessions `interrupted` (`recoverable` when the adapter supports resume and a session handle was stored, otherwise `needs_attention`), tasks `blocked`, agents idle, pending approvals `auto_denied`. The HTTP transport returns `503 engine_not_ready` until recovery finishes.
 2. **Nothing restarts automatically.** Open the workstation/projects view; each interrupted run offers:
    - **Resume session** (`POST /v1/runs/:id/recover {action:"resume"}`) — requires a stored adapter session handle; reuses the existing worktree/branch and calls the adapter's resume path.
    - **Re-run task** (`action:"rerun"`) — fresh run in a fresh worktree from the same base ref; the interrupted run is marked with `recoveryOutcome: "rerun"`.
@@ -67,7 +67,7 @@ Bridge tokens are in-memory only: an agent process that survived a crash cannot 
 ## Backup and migration
 
 - **Export** (Settings → Export data, `POST /v1/export`, `openstudio export`) writes all user-meaningful entities as portable JSON into `exports/export-openstudio-<date>-<ts>/data.json` plus `EXPORT.md`. Secrets, auth sessions, terminal logs, events and caches are excluded.
-- **Import** (`POST /v1/import {dirPath}`) validates `schemaVersion: 1` and merges entities by id. Prefer importing into an empty studio unless you intend to overwrite by id.
+- **Import** (`POST /v1/import {dirPath, mode}`): `schemaVersion` must be 1 and every entity is validated against its contracts schema before anything is written (invalid exports are rejected with `invalid_import`). Importing into a non-empty studio requires an explicit `mode`: `merge` (overwrite by id) or `empty` (replace all studio data); a non-empty target without a mode returns `409 import_conflict`. Prefer `merge` only when you mean to overwrite existing ids.
 - **Database backup:** stop the daemon, then copy `openstudio.db` (with any `-wal`/`-shm` files) and `vault.json`. For automated backups prefer scheduled exports.
 - **Schema migrations** run at startup before any data access; they are idempotent and failure blocks startup with an error (no silent partial migration). Never edit `openstudio.db` by hand.
 
@@ -80,7 +80,8 @@ Bridge tokens are in-memory only: an agent process that survived a crash cannot 
 **Monthly**
 - `npm audit` / Dependabot triage; update `node-pty`, `ws`, `vite`, React as needed; re-run `npm run build && npm test`.
 - Check `git worktree list` in active repositories; prune stale worktrees/branches.
-- Review vault secrets (`GET /v1/vault/secrets` metadata) and rotate provider/GitHub/Vercel tokens that are no longer needed; revoke unused sessions (`GET /v1/auth/sessions`).
+- Review vault secrets (`GET /v1/vault/secrets` metadata) and rotate provider/GitHub/Vercel tokens that are no longer needed; review/revoke browser sessions in Settings → Browser sessions (`GET /v1/auth/sessions`, `DELETE /v1/auth/sessions/:id`).
+- Review the Ledger's pricing table when provider prices change.
 
 **Per release**
 - Follow the release checklist in `docs/Deployment.md` (tests, build, CHANGELOG, version bump, local tag, notes).

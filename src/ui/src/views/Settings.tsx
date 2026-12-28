@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api.ts';
 import type { ViewProps } from '../types.ts';
 import { Button, DataRow, Input, Label, Select, StatusText, TextArea } from '@openstudio/ui-kit';
@@ -21,8 +21,30 @@ export function Settings({ data, adapters, refresh, refreshAdapters, runAction, 
   const [vercelRef, setVercelRef] = useState(data.vercel.credentialRef ?? '');
   const [vercelConfig, setVercelConfig] = useState(JSON.stringify(data.vercel.config ?? {}, null, 2));
   const [importPath, setImportPath] = useState('');
+  const [importMode, setImportMode] = useState<'merge' | 'empty'>('merge');
   const [exportPath, setExportPath] = useState<string | null>(null);
   const [probeResult, setProbeResult] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<{ id: string; kind: string; createdAt: string }[]>([]);
+
+  async function loadSessions() {
+    try {
+      setSessions(await api.get('/v1/auth/sessions'));
+    } catch {
+      /* best effort */
+    }
+  }
+  useEffect(() => {
+    void loadSessions();
+  }, []);
+
+  async function revokeSession(id: string) {
+    const res = await runAction(() => api.del(`/v1/auth/sessions/${encodeURIComponent(id)}`));
+    if (res !== undefined) {
+      notify('Session revoked.');
+      await loadSessions();
+      await refresh();
+    }
+  }
 
   async function unlock(e: FormEvent) {
     e.preventDefault();
@@ -110,7 +132,7 @@ export function Settings({ data, adapters, refresh, refreshAdapters, runAction, 
 
   async function doImport(e: FormEvent) {
     e.preventDefault();
-    const res = await runAction(() => api.post('/v1/import', { dirPath: importPath }));
+    const res = await runAction(() => api.post('/v1/import', { dirPath: importPath, mode: importMode }));
     if (res !== undefined) {
       notify('Import complete.');
       setImportPath('');
@@ -371,6 +393,34 @@ export function Settings({ data, adapters, refresh, refreshAdapters, runAction, 
       </section>
 
       <section className="section-tight">
+        <p className="eyebrow">Access</p>
+        <h2 className="section-title">Browser sessions</h2>
+        <p className="fine-print">
+          Sessions are HttpOnly cookies issued after pairing; only their hashes are stored. Revoking the session this browser is
+          using will sign it out on the next request.
+        </p>
+        {sessions.length === 0 ? (
+          <p className="empty-state">No active sessions.</p>
+        ) : (
+          <div className="list">
+            {sessions.map((s) => (
+              <div key={s.id} className="list-row">
+                <div className="grow">
+                  <p className="row-title mono">{s.id}…</p>
+                  <p className="fine-print">
+                    {s.kind} · created {new Date(s.createdAt).toLocaleString()}
+                  </p>
+                </div>
+                <Button variant="ghost" onClick={() => void revokeSession(s.id)}>
+                  Revoke
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="section-tight">
         <p className="eyebrow">Ownership</p>
         <h2 className="section-title">Your data</h2>
         <p className="fine-print">
@@ -387,6 +437,13 @@ export function Settings({ data, adapters, refresh, refreshAdapters, runAction, 
           <div className="field-group grow">
             <Label htmlFor="import-path">Import directory (contains data.json)</Label>
             <Input id="import-path" value={importPath} onChange={(e) => setImportPath(e.target.value)} required />
+          </div>
+          <div className="field-group">
+            <Label htmlFor="import-mode">Conflict policy</Label>
+            <Select id="import-mode" value={importMode} onChange={(e) => setImportMode(e.target.value as 'merge' | 'empty')}>
+              <option value="merge">merge — overwrite by id</option>
+              <option value="empty">empty — replace all studio data</option>
+            </Select>
           </div>
           <Button variant="secondary" type="submit">
             Import

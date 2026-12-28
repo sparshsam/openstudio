@@ -57,8 +57,14 @@ const TOOLS = [
     description: 'Ask the human operator to approve a permission request (long-polls until decided).',
     inputSchema: {
       type: 'object',
-      properties: { request: { type: 'object' }, summary: { type: 'string' }, risk: { type: 'string' }, timeoutMs: { type: 'number' } },
-      required: ['request', 'summary'],
+      properties: {
+        request: { type: 'object' },
+        summary: { type: 'string' },
+        risk: { type: 'string' },
+        timeoutMs: { type: 'number' },
+        tool_name: { type: 'string' },
+        input: { type: 'object' },
+      },
     },
   },
 ];
@@ -69,10 +75,16 @@ function send(obj) {
 
 async function callBridge(name, args) {
   if (!apiUrl || !token) throw new Error('OpenStudio bridge environment is not configured');
+  const inputArgs = args && typeof args === 'object' ? args : {};
+  const isClaudePermission = name === 'approve' && typeof inputArgs.tool_name === 'string';
+  const originalInput = isClaudePermission ? inputArgs.input : undefined;
+  const body = isClaudePermission
+    ? { tool_name: inputArgs.tool_name, input: inputArgs.input ?? {}, timeoutMs: inputArgs.timeoutMs ?? 300000 }
+    : inputArgs;
   const res = await fetch(`${apiUrl}/v1/bridge/${encodeURIComponent(name)}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify(args ?? {}),
+    body: JSON.stringify(body),
   });
   const text = await res.text();
   let data;
@@ -86,7 +98,10 @@ async function callBridge(name, args) {
   }
   if (name === 'approve') {
     const behavior = data.behavior ?? (data.decision === 'approve' ? 'allow' : 'deny');
-    return { content: [{ type: 'text', text: JSON.stringify({ behavior, message: data.message ?? '' }) }] };
+    const out = { behavior };
+    if (behavior === 'allow' && originalInput !== undefined) out.updatedInput = originalInput;
+    if (data.message) out.message = data.message;
+    return { content: [{ type: 'text', text: JSON.stringify(out) }] };
   }
   return { content: [{ type: 'text', text: JSON.stringify(data) }] };
 }

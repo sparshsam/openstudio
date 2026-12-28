@@ -1,5 +1,5 @@
 import { spawn as spawnChild, spawnSync, execFileSync } from 'node:child_process';
-import { accessSync, constants as fsConstants, existsSync } from 'node:fs';
+import { accessSync, constants as fsConstants, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import * as pty from 'node-pty';
 import {
@@ -192,21 +192,25 @@ export function createProcessHost(options: ProcessHostOptions = {}): ProcessHost
     });
     const dataListeners = new Set<(d: string) => void>();
     const exitListeners = new Set<(info: ProcessExitInfo) => void>();
-    let exited = false;
+    let exitInfo: ProcessExitInfo | null = null;
     const emitData = (chunk: Buffer | string) => {
       const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
       for (const cb of dataListeners) cb(text);
     };
+    const finish = (info: ProcessExitInfo) => {
+      if (exitInfo) return;
+      exitInfo = info;
+      for (const cb of exitListeners) cb(info);
+    };
     child.stdout?.on('data', emitData);
     child.stderr?.on('data', emitData);
+    // A missing binary emits 'error' (then 'close') and never 'exit' — synthesize an exit so the engine settles.
     child.on('error', (err) => {
       emitData(`\n[process error] ${err.message}\n`);
+      finish({ code: null, signal: null, error: err.message });
     });
-    child.on('exit', (code, signal) => {
-      exited = true;
-      const info: ProcessExitInfo = { code, signal };
-      for (const cb of exitListeners) cb(info);
-    });
+    child.on('exit', (code, signal) => finish({ code, signal }));
+    child.on('close', (code, signal) => finish({ code, signal }));
     const pid = child.pid ?? 0;
     return {
       pid,
@@ -240,7 +244,7 @@ export function createProcessHost(options: ProcessHostOptions = {}): ProcessHost
       },
       onExit: (cb) => {
         exitListeners.add(cb);
-        if (exited) cb({ code: child.exitCode, signal: child.signalCode });
+        if (exitInfo) cb(exitInfo);
         return () => exitListeners.delete(cb);
       },
     };
@@ -257,31 +261,117 @@ export function createProcessHost(options: ProcessHostOptions = {}): ProcessHost
     }
   }
 
-  async function killTree(pid: number, signal: NodeJS.Signals, opts: { graceMs?: number } = {}): Promise<void> {
-    if (!pid) return;
+  function processTable(): Map<number, number[]> | null {
+    if (platform === 'linux') {
+      try {
+        const children = new Map<number, number[]>();
+        for (const entry of readdirSync('/proc')) {
+          if (!/^\d+$/.test(entry)) continue;
+          try {
+            const stat = readFileSync(`/proc/${entry}/stat`, 'utf8');
+            const close = stat.lastIndexOf(')');
+            if (close < 0) continue;
+            const parts = stat.slice(close + 2).split(' ');
+            const ppid = Number(parts[1]);
+            if (!Number.isFinite(ppid)) continue;
+            const arr = children.get(ppid) ?? [];
+            arr.push(Number(entry));
+            children.set(ppid, arr);
+          } catch {
+            /* process vanished */
+          }
+        }
+        return children;
+      } catch {
+        return null;
+      }
+    }
+    if (platform === 'win32') return null;
+    try {
+      const out = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8', timeout: 3000 });
+      const children = new Map<number, number[]>();
+      for (const line of out.split('\n')) {
+        const parts = line.trim().split(/\s+/);
+        if (parts.length < 2) continue;
+        const pid = Number(parts[0]);
+        const ppid = Number(parts[1]);
+        if (!Number.isFinite(pid) || !Number.isFinite(ppid)) continue;
+        const arr = children.get(ppid) ?? [];
+        arr.push(pid);
+        children.set(ppid, arr);
+      }
+      return children;
+    } catch {
+      return null;
+    }
+  }
+
+  function descendants(pid: number): number[] {
+    if (!pid) return [];
+    const table = processTable();
+    if (!table) return [];
+    const out: number[] = [];
+    const seen = new Set<number>([pid]);
+    const queue = [pid];
+    while (queue.length) {
+      const cur = queue.shift()!;
+      for (const child of table.get(cur) ?? []) {
+        if (seen.has(child)) continue;
+        seen.add(child);
+        out.push(child);
+        queue.push(child);
+      }
+    }
+    return out;
+  }
+
+  function processStartTime(pid: number): string | null {
+    if (!pid || platform !== 'linux') return null;
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      const close = stat.lastIndexOf(')');
+      if (close < 0) return null;
+      const parts = stat.slice(close + 2).split(' ');
+      // After "(comm) ": [0]=state, [1]=ppid ... starttime is field 22 overall → index 19 here.
+      const start = parts[19];
+      return start ? `linux:${start}` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function killTree(pid: number, signal: NodeJS.Signals, opts: { graceMs?: number; include?: number[] } = {}): Promise<void> {
+    const tracked = new Set<number>(opts.include ?? []);
+    if (pid) {
+      tracked.add(pid);
+      for (const d of descendants(pid)) tracked.add(d);
+    }
+    if (tracked.size === 0) return;
     if (platform === 'win32') {
-      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+      if (pid) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
       return;
     }
-    const send = (sig: NodeJS.Signals) => {
-      try {
-        process.kill(-pid, sig);
-        return true;
-      } catch {
+    const sendAll = (sig: NodeJS.Signals) => {
+      if (pid) {
         try {
-          process.kill(pid, sig);
-          return true;
+          process.kill(-pid, sig);
         } catch {
-          return false;
+          /* group gone */
+        }
+      }
+      for (const target of tracked) {
+        try {
+          process.kill(target, sig);
+        } catch {
+          /* already gone */
         }
       }
     };
-    send(signal);
+    const anyAlive = () => [...tracked].some((t) => isAlive(t));
+    sendAll(signal);
     if (opts.graceMs && opts.graceMs > 0) {
       await new Promise((r) => setTimeout(r, opts.graceMs));
-      if (isAlive(pid)) {
-        send('SIGKILL');
-      }
+      if (anyAlive()) sendAll('SIGKILL');
     }
   }
 
@@ -327,7 +417,7 @@ export function createProcessHost(options: ProcessHostOptions = {}): ProcessHost
     return findOnPath(cmd, platform);
   }
 
-  return { capabilities, spawn, killTree, isAlive, sample, which };
+  return { capabilities, spawn, killTree, isAlive, descendants, processStartTime, sample, which };
 }
 
 export function bwrapAvailability(): boolean {
