@@ -92,7 +92,7 @@ async function callBridge(name, args) {
 }
 
 async function handleRequest(msg) {
-  const { id, method, params } = msg;
+  const { method, params } = msg;
   if (method === 'initialize') {
     return {
       protocolVersion: params?.protocolVersion ?? '2024-11-05',

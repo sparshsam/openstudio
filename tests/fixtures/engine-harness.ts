@@ -99,7 +99,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const bus = new SimpleBus();
   const integration = new FakeIntegration();
 
-  let engine: Engine | undefined;
+  const engineRef: { current?: Engine } = {};
   const server: Server = createServer((req, res) => {
     const url = req.url ?? '';
     if (req.method === 'POST' && url.startsWith('/v1/bridge/')) {
@@ -111,7 +111,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       req.on('end', async () => {
         try {
           const args = body ? (JSON.parse(body) as Record<string, unknown>) : {};
-          const result = await engine!.bridgeCall(token, tool, args);
+          const result = await engineRef.current!.bridgeCall(token, tool, args);
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify(result));
         } catch (err) {
@@ -129,7 +129,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const port = (server.address() as { port: number }).port;
   const apiBaseUrl = `http://127.0.0.1:${port}`;
 
-  engine = createEngine({
+  const engine = createEngine({
     store,
     processHost,
     vault,
@@ -141,6 +141,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     apiBaseUrl,
     repoRoot: process.cwd(),
   });
+  engineRef.current = engine;
   await engine.recoverOnStartup();
 
   return {
@@ -156,10 +157,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     async close() {
       // Make sure no fixture agent is left running.
       try {
-        const runs = await engine!.listRuns();
+        const runs = await engine.listRuns();
         for (const r of runs) {
           if (!['completed', 'needs_commit', 'needs_attention', 'failed', 'interrupted', 'cancelled', 'halted', 'budget_stopped'].includes(r.status)) {
-            await engine!.stopRun(r.id);
+            await engine.stopRun(r.id);
           }
         }
         await new Promise((r) => setTimeout(r, 250));

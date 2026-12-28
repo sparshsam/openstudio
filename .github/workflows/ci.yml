@@ -32,7 +32,7 @@ jobs:
         run: npm run typecheck
       - name: Lint and boundaries
         run: npm run lint
+      - name: Build (typecheck, boundaries, web UI)
+        run: npm run build
       - name: Test
         run: npm test
-      - name: Build
-        run: npm run build

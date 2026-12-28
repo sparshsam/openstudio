@@ -1,6 +1,31 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
+const nodeGlobals = {
+  process: 'readonly',
+  console: 'readonly',
+  fetch: 'readonly',
+  Response: 'readonly',
+  Request: 'readonly',
+  URL: 'readonly',
+  URLSearchParams: 'readonly',
+  Buffer: 'readonly',
+  Headers: 'readonly',
+  AbortSignal: 'readonly',
+  TextEncoder: 'readonly',
+  TextDecoder: 'readonly',
+  structuredClone: 'readonly',
+  queueMicrotask: 'readonly',
+  setTimeout: 'readonly',
+  clearTimeout: 'readonly',
+  setInterval: 'readonly',
+  clearInterval: 'readonly',
+  require: 'readonly',
+  __dirname: 'readonly',
+  module: 'readonly',
+  exports: 'readonly',
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -14,6 +39,10 @@ export default tseslint.config(
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ['**/*.{js,mjs,cjs}'],
+    languageOptions: { globals: nodeGlobals },
+  },
   {
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',

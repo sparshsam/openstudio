@@ -1,14 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { accessSync, constants as fsConstants } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import type {
-  AgentAdapter,
-  AdapterEvent,
-  AdapterOutputChunk,
-  AdapterProbe,
-  ProviderProfile,
-  SessionStartSpec,
-} from '@openstudio/contracts';
+import type { AdapterEvent, AdapterProbe, ProviderProfile, SessionStartSpec } from '@openstudio/contracts';
 
 export type {
   AgentAdapter,

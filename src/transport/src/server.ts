@@ -78,7 +78,6 @@ export function createTransportServer(options: TransportOptions): TransportHandl
   const version = options.version ?? '0.1.0';
   const logger = options.logger ?? { debug() {}, info() {}, warn() {}, error() {} };
   let currentPort: number | null = null;
-  let listeningHost = '127.0.0.1';
 
   function engine(): Engine {
     const e = options.engine();
@@ -129,6 +128,18 @@ export function createTransportServer(options: TransportOptions): TransportHandl
     return engine().halt(body.reason ?? 'Operator emergency stop');
   });
   router.post('/v1/control/resume', async () => engine().resumeEngine());
+  router.get('/v1/events', (ctx) => {
+    const opts: { runId?: string; sessionId?: string; taskId?: string; sinceSeq?: number; limit?: number } = {};
+    const runId = ctx.query.get('runId');
+    if (runId) opts.runId = runId;
+    const sessionId = ctx.query.get('sessionId');
+    if (sessionId) opts.sessionId = sessionId;
+    const taskId = ctx.query.get('taskId');
+    if (taskId) opts.taskId = taskId;
+    if (ctx.query.has('sinceSeq')) opts.sinceSeq = Number(ctx.query.get('sinceSeq')) || 0;
+    opts.limit = Math.min(Number(ctx.query.get('limit') ?? 200) || 200, 1000);
+    return engine().listEvents(opts);
+  });
   router.post('/v1/export', async () => engine().exportData());
   router.post('/v1/maintenance/export', async () => engine().exportData());
   router.post('/v1/import', async (ctx) => engine().importData(String(((ctx.body ?? {}) as { dirPath?: string }).dirPath ?? '')));
@@ -525,7 +536,7 @@ export function createTransportServer(options: TransportOptions): TransportHandl
 
     const matched = router.match(method, pathname);
     if (!matched) {
-      sendJson(res, 404, { type: 'about:blank', title: 'Not found', status: 404, code: 'not_found' });
+      sendProblem(res, new OpenStudioError(404, 'not_found', 'Not found'));
       return;
     }
     try {
@@ -608,7 +619,6 @@ export function createTransportServer(options: TransportOptions): TransportHandl
       const address = server.address();
       if (!address || typeof address === 'string') throw new Error('Unexpected server address');
       currentPort = address.port;
-      listeningHost = host;
       return { port: address.port, host, url: `http://${host}:${address.port}` };
     },
     async close() {
