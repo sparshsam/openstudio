@@ -9,6 +9,7 @@
 <p align="center">
   <a href="docs/Development.md">Get Started</a> ·
   <a href="docs/Architecture.md">Architecture</a> ·
+  <a href="docs/HANDOFF.md">Current State</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="ROADMAP.md">Roadmap</a>
 </p>
@@ -94,15 +95,12 @@ Layers are enforced by `scripts/check-boundaries.mjs`. Contracts (`src/contracts
 
 ## What's implemented in v0.1.0 — and what isn't
 
-Implemented and tested: local engine + SQLite persistence + migrations, loopback transport with pairing/CSRF/origin controls, CLI, vault, bubblewrap sandbox (T1) with explicit opt-in for unsandboxed T0, process host (PTY + pipes, tree kill, sampling), git worktrees with stacked branches and approval-gated snapshot commits, Claude Code / Hermes / Codex adapters + deterministic fixture adapter, scoped agent bridge (MCP + CLI), approvals/policies/budgets/ledger, knowledge/context bundles, GitHub + Vercel integration clients (approval-gated), recovery and halt, React/Vite UI (Floor, Workstation with xterm.js, Projects, Call sheet, Ledger, Settings, Pairing), real screenshots, static showcase site (`web/`), docs and CI.
+The authoritative, continuously maintained breakdown lives in [`docs/HANDOFF.md`](docs/HANDOFF.md) §3. Summary for v0.1.0 (2026-12-29):
 
-Also delivered: editable pricing table (Ledger), approval TTL expiry and auto-deny on stop/halt/recovery/shutdown, session listing/revocation in Settings, PID-reuse-safe orphan cleanup, database integrity check at startup, validated environment variables (including `OPENSTUDIO_HALT_ON_START`), and import schema validation with explicit conflict policy.
-
-Prepared but not implemented (by design, see design §7):
-- **Tauri 2 desktop shell** — scaffolding + architecture notes only (`src/desktop`); the web UI is the desktop-oriented client today.
-- **Mobile client and 3D office** — documentation/scaffolding only (`src/clients`, `src/visualization3d`).
-- **Hosted website** — static showcase in `web/` is prepared but **not deployed**; it never connects to the local daemon.
-- **Real model calls in automated tests** — harness probes (`--version`) and argv/parsing tests run; live runs with real credentials are a manual operator step because they spend money. No external publishing/pushing/deploying is performed automatically.
+- **Implemented and verified on Linux/WSL:** engine + SQLite persistence/migrations/integrity, loopback transport with pairing/CSRF/origin/session controls, CLI core, vault (passphrase path; encrypted; write-only metadata), bubblewrap T1 sandbox with descendant-tracked tree kill and explicit T0 opt-in audit, process host (PTY + pipes, spawn-error settlement, sampling), git worktrees with stacked branches and approval-gated snapshot commits, Claude Code / Hermes / Codex adapters (argv/parsing/probes) + deterministic fixture adapter, scoped agent bridge, approvals/policies/budgets/ledger/pricing, knowledge/context bundles, recovery and halt, React/Vite UI (Pairing, Floor, Workstation with xterm.js, Projects, Call sheet, Ledger, Settings), docs, tests, CI workflow and static showcase files.
+- **Implemented but not yet verified:** live real-agent model runs (no paid runs were made), real GitHub/Vercel network calls (tested with mocked fetch; denial path tested), OS keychain on real Secret Service/macOS Keychain, Windows-native and macOS runtimes/CI runners, hosted website serving, automated browser E2E/axe, coverage report, full OpenAPI conformance test.
+- **Scaffolded only (not implemented):** **Tauri 2 desktop shell** (`src/desktop` — notes/config outline only; the web UI is the desktop-oriented client today), **mobile client and 3D office** (`src/clients`, `src/visualization3d` — READMEs only), and the **hosted static showcase** (`web/` — prepared, **not deployed**, never connects to the local daemon).
+- **Real model calls in automated tests:** none — harness probes (`--version`) and argv/parsing/bridge tests run; live runs with real credentials are a manual operator step because they spend money. No external publishing/pushing/deploying is performed automatically.
 
 Honest limitations are listed in [`docs/Security.md`](docs/Security.md) (T0 platforms, bounded budget overshoot, plaintext DB under OS full-disk encryption, WSL keychain fallback, resource enforcement limited to wall-clock time and concurrency caps, etc.). The CI workflow targets Ubuntu, macOS and Windows, but validation in this session was performed on Linux/WSL only — macOS and Windows runners have not yet been observed green. No automated browser E2E suite is included; the UI was validated by TypeScript/build/serving tests and a live browser session recorded in `docs/HISTORY.md`.
 
@@ -111,7 +109,8 @@ Honest limitations are listed in [`docs/Security.md`](docs/Security.md) (T0 plat
 OpenStudio follows the **Kovina Standards v1.2.0** — Manifesto, Brand Guidelines, Design Playbook, Product Architecture Playbook, Project Structure, Security & Privacy, Data Storage, Performance, Accessibility, Navigation, Testing, Release and Documentation standards. The mapping is in [`docs/Architecture.md`](docs/Architecture.md).
 
 - Design document: [`docs/superpowers/specs/2026-12-28-openstudio-design.md`](docs/superpowers/specs/2026-12-28-openstudio-design.md)
-- Implementation plan: [`docs/superpowers/plans/2026-12-28-openstudio-implementation.md`](docs/superpowers/plans/2026-12-28-openstudio-implementation.md)
+- Implementation plan (historical): [`docs/superpowers/plans/2026-12-28-openstudio-implementation.md`](docs/superpowers/plans/2026-12-28-openstudio-implementation.md)
+- Session handoff, verification evidence, technical debt and next-session roadmap: [`docs/HANDOFF.md`](docs/HANDOFF.md) · [`ROADMAP.md`](ROADMAP.md)
 
 Design language: dark-mode-first true black, one accent (`#B45309` studio brass), Inter + Geist Mono, pill controls, typography-and-space hierarchy instead of cards and borders, calm motion, keyboard accessibility, responsive desktop-first translation.
 

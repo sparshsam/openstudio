@@ -71,4 +71,9 @@ First functional release (Experimental). A local-first operating environment for
 
 ## [Unreleased]
 
+### Changed (documentation handoff, 2026-12-29)
+- Added `docs/HANDOFF.md` (fresh-agent orientation, state, verification evidence, implemented/verified/unverified/deferred/scaffolded classification, decisions, security boundaries & approval requirements, operating procedures, limitations, technical debt, prioritized next-session roadmap P0–P5).
+- Rewrote `CLAUDE.md`, `AGENTS.md` and `ROADMAP.md` to reflect the actual v0.1.0 implementation, Kovina Standards v1.2.0, security boundaries and operating procedures.
+- Reconciled `README.md`, `docs/Architecture.md`, `docs/Security.md`, `docs/Development.md`, `docs/Deployment.md` and `docs/HISTORY.md` with the implemented and verified state. No application code changes; no push, deploy, publish or paid agent runs; `v0.1.0` tag unchanged.
+
 [0.1.0]: https://github.com/sparshsam/openstudio/releases/tag/v0.1.0

@@ -24,7 +24,7 @@ OPENSTUDIO_VAULT_PASSPHRASE='…' node bin/openstudio.mjs start --port 4477
 
 ## Release process (Kovina Release Process)
 
-Versioning is SemVer. This release is **v0.1.0** (Experimental). Before every release:
+Versioning is SemVer. This release is **v0.1.0** (Experimental), tagged locally at `0c909d0`; the repository currently has no remote configured, and nothing has been pushed or deployed. Before every release:
 
 - [ ] `npm run typecheck` clean
 - [ ] `npm run lint` clean (ESLint + layer boundaries)

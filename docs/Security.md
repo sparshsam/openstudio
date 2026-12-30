@@ -63,7 +63,9 @@ Adversaries considered: malicious web pages or other local apps trying to drive 
 6. **Prompt injection:** repo content can instruct an agent to attempt actions; such actions are still bounded by the sandbox and fail-closed approvals, but an allowlisted command can cause harm within the worktree.
 7. **Keychain availability in WSL:** Secret Service is frequently absent; the passphrase vault path is the expected fallback and is clearly warned.
 8. **Single-user model:** the local user is trusted; other local processes run under the same OS user are the boundary the sandbox and auth are designed against.
-9. **Real harness integration** was validated by probes (`--version`) and unit tests of argv/parsing; live model runs were intentionally not executed automatically (they require credentials and spend money). Operators must validate their own provider auth before relying on real agents.
+9. **Real harness integration** was validated by probes (`--version`), unit tests of argv/parsing and bridge payload translation; live model runs were intentionally not executed automatically (they require credentials and spend money). Operators must validate their own provider auth and live runs before relying on real agents.
+10. **Verification scope:** automated browser E2E/axe is not included; only Linux/WSL has been exercised (CI workflow is configured for Ubuntu/macOS/Windows but mac/win runners have not been observed); resource enforcement is limited to wall-clock timeout, concurrency caps, output/log caps and 1 MB WebSocket frames.
+11. **External integrations:** GitHub/Vercel clients are tested with mocked fetch and the approval-denial path; real API calls, token scopes and push/deploy behavior remain unverified until an operator validates them with real tokens.
 
 ## Reporting
 
@@ -71,9 +73,12 @@ See `SECURITY.md`. Report privately via GitHub Security Advisories; do not open 
 
 ## Security-relevant tests
 
-- `tests/integration/auth.test.ts` — unauthenticated, foreign origin/host, pairing reuse, CSRF, bearer, WebSocket rejection.
-- `tests/integration/process-host.test.ts` — sandbox argument construction, real `bwrap` negative/positive test (outside marker unreadable, worktree writable), kill tree against signal-ignoring child, opt-in guard.
-- `tests/integration/engine.test.ts` — fail-closed approvals, halt killing hung process tree, budget breach stop, sandbox opt-in required, no bypass flags in adapter tests.
-- `tests/integration/recovery.test.ts` — orphan kill, interrupted marking, auto-denied approvals, no auto-restart.
+- `tests/integration/auth.test.ts` — unauthenticated, foreign origin/host, pairing reuse, CSRF, bearer, WebSocket rejection, malformed-cookie/path resilience, session list/revocation.
+- `tests/integration/process-host.test.ts` — sandbox argument construction, real `bwrap` negative/positive test (outside marker unreadable, worktree writable), `readOnlyHostPaths` visibility, sandboxed descendant tree kill, spawn failure error exit, kill tree against signal-ignoring child, opt-in guard.
+- `tests/integration/engine.test.ts` — fail-closed approvals, approval TTL and auto-deny on stop, halt killing full hung descendant tree, budget breach stop, blank-scope budget enforcement (unit), sandbox opt-in audit for workspace and agent, dependency enforcement, concurrent-start guard, spawn failure settlement, estimated-cost labeling, locked-vault device token, no bypass flags in adapter tests.
+- `tests/integration/recovery.test.ts` — orphan kill with start-time verification, PID-reuse safety, interrupted marking, auto-denied approvals, no auto-restart.
+- `tests/integration/bridge.test.ts` — scoped bridge token, generic and Claude permission payload forwarding.
+- `tests/integration/daemon.test.ts` — env validation, `OPENSTUDIO_HALT_ON_START`, corrupt DB refusal, readiness after recovery.
 - `tests/unit/vault.test.ts` — encryption at rest, wrong passphrase, write-only metadata, redaction.
-- `tests/unit/adapters.test.ts` — argv assertions forbidding bypass flags.
+- `tests/unit/approvals.test.ts` — Claude permission payload normalization, command tokenization, path-outside-worktree detection.
+- `tests/unit/adapters.test.ts` — argv assertions forbidding bypass flags, interactive vs managed input encoding.

@@ -1,5 +1,7 @@
 # Development
 
+> **Starting a new session?** Read `CLAUDE.md` and `docs/HANDOFF.md` first — current release state, verification evidence, limitations, debt and prioritized roadmap live there. Binding design: `docs/superpowers/specs/2026-12-28-openstudio-design.md`.
+
 ## Requirements
 
 - Node.js **>= 22** (developed on v26.3.0)
@@ -90,6 +92,7 @@ See `docs/Adapters.md`. In short: implement `AgentAdapter` in `src/adapters/<id>
 
 - `npm` 11 requires approving install scripts for native packages (`node-pty`, `esbuild`); this is recorded in `package.json` → `allowScripts`. If a fresh install skips them, run `npm rebuild node-pty esbuild`.
 - The test harness runs the daemon in-process; never use synchronous child-process waits (`execFileSync`) against it in tests (deadlock) — use async `execFile`/`fetch`.
+- A fresh clone needs `npm run build` (or `npm run build:ui`) before `npm test`, because `tests/integration/ui.test.ts` serves `src/ui/dist`. CI runs build before test.
 - `bwrap` is required for T1 tests; the sandbox tests skip with a message when unavailable (CI installs bubblewrap on Ubuntu).
 - When stopping the daemon gracefully, active runs are cancelled and process trees killed; after a hard crash, the next startup reconciles orphans and marks runs interrupted.
 - Never enable the fixture adapter in production: it is a test harness, not a simulated product feature; all real agent paths use real harness CLIs.

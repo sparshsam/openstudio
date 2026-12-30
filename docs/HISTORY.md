@@ -1,5 +1,11 @@
 # History
 
+## 2026-12-29 — Session closeout / handoff
+
+- Repo state recorded: `main` at `0c909d0` (tag `v0.1.0` preserved), local-only with no remote; working tree clean after handoff commit; no OpenStudio daemon/test/bwrap processes left running; no push/deploy/publish/paid agent runs performed.
+- Documentation brought in line with the actual implementation and honest verification status: rewrote `CLAUDE.md` and `AGENTS.md`, added `docs/HANDOFF.md` (fresh-agent orientation, implemented/verified/unverified/deferred/scaffolded classification, verification evidence, preserved architectural decisions, security boundaries & approval requirements, operating procedures, known limitations & technical debt, prioritized next-session roadmap P0–P5), rewrote `ROADMAP.md`, updated `README.md` status section, `docs/Architecture.md` (recovery/quick_check/start-time/performance figures), `docs/Security.md` (limitations/tests), `docs/Development.md`/`docs/Deployment.md` pointers, and `CHANGELOG.md` `[Unreleased]` handoff notes.
+- Preserved all existing decisions (design + ADR 0001–0005 + review decisions), approval requirements and the five-star product management philosophy. No development phase started during closeout.
+
 ## 2026-12-28 — v0.1.0: first functional release
 
 - OpenStudio design approved (Kovina Standards v1.2.0; TypeScript-first, loopback orchestration daemon + web UI).
