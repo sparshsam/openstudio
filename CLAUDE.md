@@ -20,7 +20,7 @@ Also read `standards/README.md` (Authority Map) in the kovina repo for shared/pl
 > **Handoff / state:** `docs/HANDOFF.md` — read it immediately after this file. It contains the full repository state, verification results, status classification, technical debt and prioritized next-session roadmap.
 > **Design authority:** `docs/superpowers/specs/2026-12-28-openstudio-design.md` (approved 2026-12-28; operator chose Option 1 sandboxing).
 > **Implementation plan (historical):** `docs/superpowers/plans/2026-12-28-openstudio-implementation.md`
-> **Decisions:** `docs/ADR/0001`–`0005` (TypeScript-first; local transport/auth; contract versioning; Linux/WSL bubblewrap T1 sandbox + T0 opt-in; execution model & budgets).
+> **Decisions:** `docs/ADR/0001`–`0006` (0001 TypeScript-first; 0002 local transport/auth; 0003 contract versioning; 0004 Linux/WSL bubblewrap T1 sandbox + T0 opt-in; 0005 execution model & budgets; 0006 DeepSeek as primary autonomous provider + DeepSeek Harness adapter). Providers/harnesses: `docs/Providers.md`.
 > **Standards compliance:** Kovina Standards v1.2.0 — mapping in `docs/Architecture.md` §Standards mapping.
 
 ## What OpenStudio is
@@ -63,7 +63,7 @@ Treat OpenStudio as **long-lived operational infrastructure**, not an experiment
 - `src/vault` — AES-256-GCM vault; master key in OS keychain (`secret-tool` / `security`) or scrypt passphrase; write-only metadata; secret redaction.
 - `src/process-host` — `node-pty` PTY + pipe processes, argv-only spawn, environment allowlist, spawn-error settlement, descendant discovery, process-tree kill escalation, process start-time token, resource sampling/`which`, bubblewrap T1 argument builder (`sandbox.ts`).
 - `src/git-workspace` — git worktrees via argv-only `git`: create/remove/prune, status/diff stat, snapshot commit.
-- `src/adapters/*` — `sdk` (env/provider mapping, bridge config, line parser, probe), `claude-code`, `hermes`, `codex`, `fixture` (deterministic dev/test adapter, only with `OPENSTUDIO_ENABLE_FIXTURE=1`).
+- `src/adapters/*` — `sdk` (env/provider mapping, bridge config, line parser, probe), `claude-code`, `hermes`, `codex`, `deepseek-harness` (primary DeepSeek autonomous harness — `dsh headless`, managed-only, fail-closed permissions), `fixture` (deterministic dev/test adapter, only with `OPENSTUDIO_ENABLE_FIXTURE=1`).
 - `src/bridge` — per-run scoped agent bridge: MCP stdio server (`mcp-server.mjs`) + CLI (`agent-cli.mjs`); tools `task_complete`, `request_input`, `propose_task`, `propose_knowledge`, `report_progress`, `approve`.
 - `src/integrations/github`, `src/integrations/vercel` — API clients; mutating actions approval-gated; tokens from vault.
 - `src/transport` — loopback HTTP + WS server; pairing/auth, Origin/Host allowlist, CSRF, CSP static UI serving, problem+json errors; `AuthService`.

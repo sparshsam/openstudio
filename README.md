@@ -31,7 +31,7 @@ OpenStudio is a local orchestration daemon and a virtual office for directing mu
 
 - **Virtual office floor** — every agent has a workstation showing real status, live activity, current task and cost. Nothing is simulated.
 - **Real processes, real isolation** — agents run as real subprocesses/PTYs in isolated git worktrees, sandboxed with bubblewrap user namespaces on Linux/WSL by default. The vault, data directory, SSH keys and other repositories are not visible inside a run.
-- **Model-agnostic** — harness adapters are separate from model provider profiles (Anthropic, OpenRouter, DeepSeek, OpenAI-compatible, local endpoints). Swapping harness or provider never touches the engine.
+- **Model-agnostic** — harness adapters are separate from model provider profiles (Anthropic, OpenRouter, DeepSeek, OpenAI-compatible, local endpoints). Swapping harness or provider never touches the engine. DeepSeek Harness (`dsh headless`) is the primary autonomous adapter; see [`docs/Providers.md`](docs/Providers.md).
 - **Human oversight** — ordered permission policies, approval gates that fail closed (with TTL expiry and auto-deny on stop/halt/shutdown), the Call sheet, budget guardrails, and a global Stop that tracks and kills every descendant process tree. Agents never get permission-bypass flags.
 - **Task DAG with stacked branches** — dependent tasks branch from their dependency's completed branch; uncommitted work is caught as `needs_commit` and only committed by an approved snapshot commit.
 - **Shared context** — accepted project knowledge and dependency handoffs are assembled into an immutable context bundle for each run.

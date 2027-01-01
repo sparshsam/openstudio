@@ -2,6 +2,13 @@
 
 All notable changes to OpenStudio are documented here. Format follows Keep a Changelog; versions follow Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+- `@openstudio/adapters-deepseek-harness` — managed-headless adapter for the official DeepSeek Harness (`dsh headless --json --permission-mode workspace-write --approval-policy never`), registered in the daemon and test harness.
+- DeepSeek provider primary strategy: `docs/Providers.md`, ADR 0006, provider env now maps DeepSeek secrets to `DEEPSEEK_API_KEY` as well as OpenAI-compatible vars.
+- Unit tests for DeepSeek Harness argv (no bypass flags), resume, NDJSON event parsing and provider env mapping.
+
 ## [0.1.2] — 2027-01-01
 
 Cross-platform CI stabilization release (fixes from PR #9).

@@ -20,13 +20,14 @@ const RULES = {
   'adapters/hermes': ['adapters-sdk', 'contracts'],
   'adapters/codex': ['adapters-sdk', 'contracts'],
   'adapters/fixture': ['adapters-sdk', 'contracts'],
+  'adapters/deepseek-harness': ['adapters-sdk', 'contracts'],
   bridge: ['contracts'],
   'integrations/github': ['contracts'],
   'integrations/vercel': ['contracts'],
   transport: ['contracts', 'engine'],
   daemon: [
     'contracts', 'engine', 'persistence', 'vault', 'process-host', 'git-workspace',
-    'adapters-sdk', 'adapters-claude-code', 'adapters-hermes', 'adapters-codex', 'adapters-fixture',
+    'adapters-sdk', 'adapters-claude-code', 'adapters-hermes', 'adapters-codex', 'adapters-fixture', 'adapters-deepseek-harness',
     'bridge', 'integration-github', 'integration-vercel', 'transport', 'cli',
   ],
   cli: [
