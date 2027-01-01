@@ -16,7 +16,7 @@ Also read `standards/README.md` (Authority Map) in the kovina repo for shared/pl
 # OpenStudio — Agent Notes
 
 > Local-first, privacy-first operating environment for managing an AI-native software studio.
-> **Current release:** v0.1.0 (Experimental) — tag `v0.1.0` at `0c909d0`; local repo only, **no remote configured, nothing pushed**.
+> **Current release:** v0.1.1 (Experimental) — public repo https://github.com/sparshsam/openstudio (`v0.1.0` tag at `0c909d0` preserved; `v0.1.1` publication/docs release); static showcase deployed at https://openstudio-web.vercel.app (`studio.kovina.org` DNS pending).
 > **Handoff / state:** `docs/HANDOFF.md` — read it immediately after this file. It contains the full repository state, verification results, status classification, technical debt and prioritized next-session roadmap.
 > **Design authority:** `docs/superpowers/specs/2026-12-28-openstudio-design.md` (approved 2026-12-28; operator chose Option 1 sandboxing).
 > **Implementation plan (historical):** `docs/superpowers/plans/2026-12-28-openstudio-implementation.md`
@@ -72,7 +72,7 @@ Treat OpenStudio as **long-lived operational infrastructure**, not an experiment
 - `src/ui-kit` — Kovina design tokens (`tokens.css`) + primitives.
 - `src/ui` — React 19 + Vite + xterm.js client: Pairing, Floor, Workstation, Projects, Call sheet, Ledger, Settings.
 - `src/desktop`, `src/visualization3d`, `src/clients` — **scaffolding/README only**; not built.
-- `web/` — prepared static zero-JS showcase (CSP headers; not deployed; never connects to daemon).
+- `web/` — static zero-JS showcase (CSP headers; deployed at https://openstudio-web.vercel.app; never connects to daemon).
 - `tests/` — unit, contract, integration, daemon, UI serving at repo root (per Kovina standard); fixtures under `tests/fixtures/`.
 - `docs/` — architecture, security, operations, platforms, testing (+strategy), contracts, adapters, development, deployment, contributing, history, ADRs, handoff, superpowers spec/plan.
 
@@ -150,14 +150,14 @@ Additional implemented decisions:
 - **Testing workflow:** TDD (`superpowers:test-driven-development`); integration tests use real SQLite/git/PTY/bwrap/HTTP/daemon; fixture adapter only; never `execFileSync` against the in-process daemon in tests; stop grace env 120 ms in tests; build UI before tests.
 - **Release workflow:** SemVer; update root `package.json` and `src/daemon/src/main.ts` `VERSION`; CHANGELOG; full verification; checklist `docs/Deployment.md`; commit + local tag. **Never rewrite/move `v0.1.0`.** Never push/deploy/publish or run paid agent calls without explicit operator instruction.
 
-## Current state (2026-12-29, v0.1.0)
+## Current state (2027-01-01, v0.1.1)
 
 **Verified on Linux/WSL:** typecheck, lint (0 errors/warnings), boundaries, build (UI main 288.87 kB/gzip 85.52 kB, xterm lazy chunk), 119 tests / 24 files passing, 0 leaked sandboxed processes after suite, live browser session (pairing, workspace, agents, tasks, sandboxed fixture runs committing in isolated worktrees, $0.25 ledger, budgets, pricing, sessions; zero console errors after CSP fixes), live CLI `status/halt/resume` via vault passphrase token, harness probes (`claude` 2.1.358, `hermes` v1.1.2, `codex` 0.141.0 — no model calls).
 
-**Implemented but unverified:** live real-agent model runs; real GitHub/Vercel network calls with real tokens; OS keychain backends on real Linux Secret Service/macOS Keychain; Windows-native and macOS runtimes/CI runners (workflow configured for all 3 OSes, only Linux/WSL observed); hosted website serving/deployment; automated browser E2E/axe; coverage report; full handler-vs-OpenAPI conformance test.
+**Implemented but unverified:** live real-agent model runs; real GitHub/Vercel network calls with real tokens; OS keychain backends on real Linux Secret Service/macOS Keychain; Windows-native and macOS runtimes/CI runners (workflow configured for all 3 OSes; GitHub Actions CI matrix results observed 2027-01-01 — see GitHub Actions); automated browser E2E/axe; coverage report; full handler-vs-OpenAPI conformance test.
 
-**Scaffolded only:** `src/desktop` (Tauri 2), `src/visualization3d` (3D office), `src/clients` (mobile), `web/` static showcase (not deployed).
+**Scaffolded only:** `src/desktop` (Tauri 2), `src/visualization3d` (3D office), `src/clients` (mobile). `web/` static showcase is deployed at https://openstudio-web.vercel.app (custom domain DNS pending).
 
 **Deferred/known limitations & technical debt:** see `docs/HANDOFF.md` §8 and `docs/Security.md` — T0 platforms not OS-sandboxed; bounded budget overshoot; plaintext DB/logs under OS FDE; resource enforcement limited to wall-clock timeout/concurrency/output caps (memory/CPU/idle limits & retention pruning not enforced); some multi-commit flows not single-transaction; `engine.ts` split pending; UI polish gaps (budget editing, danger zone, live countdown, keyboard tabs, target sizes); platform/CI observation; live adapter/integration validation. Full prioritized next-session roadmap (P0 real-agent validation → P1 engineering issues → P2 cross-platform → P3 GitHub publication → P4 website deployment → P5 native clients) is in `docs/HANDOFF.md` §9 and `ROADMAP.md`.
 
-**Standing rule at closeout:** do not push, deploy, publish or initiate paid agent runs. `v0.1.0` tag preserved at `0c909d0`; repository is local-only with no remote; working tree clean.
+**Standing rule (2027-01-01 publication):** repository is public at https://github.com/sparshsam/openstudio; `v0.1.0` tag preserved at `0c909d0`; publication and non-billable showcase deployment completed under founder mandate. Releases, deploys of applications and paid agent runs remain founder-gated; OpenStudio is enrolled in the private Kovina Operations registry (`sparshsam/kovina-operations`) at Tier 1 (founder-only merge).

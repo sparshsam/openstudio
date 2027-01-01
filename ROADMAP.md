@@ -1,6 +1,6 @@
 # Roadmap
 
-OpenStudio is developed in validated phases (design: `docs/superpowers/specs/2026-12-28-openstudio-design.md` §9). Current release: **v0.1.0 (Experimental)**, tag `v0.1.0` at `0c909d0`, local-only (not pushed). Full state, verification evidence, limitations and technical debt live in [`docs/HANDOFF.md`](docs/HANDOFF.md).
+OpenStudio is developed in validated phases (design: `docs/superpowers/specs/2026-12-28-openstudio-design.md` §9). Current release: **v0.1.1 (Experimental)** — published publicly at https://github.com/sparshsam/openstudio (`v0.1.0` tag preserved at `0c909d0`; `v0.1.1` docs/publication release). Full state, verification evidence, limitations and technical debt live in [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 ## Where v0.1.0 stands
 
@@ -12,13 +12,13 @@ OpenStudio is developed in validated phases (design: `docs/superpowers/specs/202
 | 3 | Governance: approvals, policies, budgets & ledger, vault UX, hard limits | 0.3.0 | **Done** (landed in 0.1.0; hard resource limits remain deferred — see below) |
 | 4 | Studio experience: Floor, Workstations, tasks, knowledge, accessibility, performance | 0.4.0 | **Done** (landed in 0.1.0; UI polish debt tracked in handoff) |
 | 5 | Integrations (GitHub, Vercel) + Codex adapter | 0.5.0 | **Done** for clients/adapter + approval flow; live external API calls unverified (need operator tokens) |
-| 6 | Distribution: Tauri 2 desktop shell, static showcase site, 1.0.0 release | 1.0.0 | **Partial**: `web/` static showcase prepared (not deployed); Tauri shell/mobile/3D scaffolding only |
+| 6 | Distribution: Tauri 2 desktop shell, static showcase site, 1.0.0 release | 1.0.0 | **Partial**: `web/` static showcase deployed at https://openstudio-web.vercel.app; Tauri shell/mobile/3D scaffolding only |
 
 **Implemented & verified (Linux/WSL):** engine, SQLite persistence/migrations/integrity, encrypted vault (passphrase path), process host + bubblewrap T1 sandbox (negative/positive/tree-kill tests), git worktrees + stacked branches + snapshot commits, Claude Code/Hermes/Codex adapters (argv/parsing/probes; no live model calls) + fixture adapter, scoped agent bridge, loopback transport auth/CSRF/Origin/CSP/WS, daemon lifecycle/recovery/halt, CLI core, React UI views, docs/CI/screenshots/icon, import validation, pricing, approvals TTL/auto-deny, session revocation.
 
 **Implemented but unverified:** live real-agent model runs; real GitHub/Vercel network calls; OS keychain real backends; Windows-native and macOS runtimes/CI runners; hosted website; automated browser E2E/axe; coverage report; full handler-vs-OpenAPI conformance. See `docs/HANDOFF.md` §3.
 
-**Scaffolded only:** `src/desktop` (Tauri 2), `src/visualization3d` (3D office), `src/clients` (mobile), `web/` static showcase (not deployed). See `docs/HANDOFF.md` §3.3.
+**Scaffolded only:** `src/desktop` (Tauri 2), `src/visualization3d` (3D office), `src/clients` (mobile). `web/` static showcase is deployed at https://openstudio-web.vercel.app (custom DNS pending). See `docs/HANDOFF.md` §3.3.
 
 **Deferred / technical debt:** memory/CPU/idle resource limits and log retention pruning; transaction tightening (`startRun`/`recordUsage`/snapshot-commit edge); `engine.ts` modular split; dependents blocked marking; dirty failed-run snapshot handling; Settings budget editing/danger-zone reset/approval countdown/target sizes/keyboard tabs; `::1` base URL; auth session cleanup; `runtimeTarget` semantics; adapter depth (Hermes ACP, Codex native approvals, direct OpenAI-compatible adapter). Full list: `docs/HANDOFF.md` §8.
 
@@ -43,13 +43,13 @@ OpenStudio is developed in validated phases (design: `docs/superpowers/specs/202
 - Observe CI matrix green on Ubuntu/macOS/Windows and fix platform failures.
 - Design/implement T2 sandbox tiers separately (macOS `sandbox-exec`, Windows AppContainer/Job Object FS isolation) with real negative/positive tests; only claim tiers that are enforced and labeled.
 
-### P3 — GitHub publication (operator go-ahead; currently no remote)
-- Operator reviews and approves publication; create remote, push `main` + tag `v0.1.0` (never rewrite tags).
+### P3 — GitHub publication (completed 2027-01-01)
+- Published `sparshsam/openstudio` with `main`, immutable `v0.1.0` tag, and `v0.1.1`; CI matrix and CodeQL observed on GitHub Actions. Next: branch protection required checks and Dependabot triage.
 - Verify CI/CodeQL on all three OSes; triage Dependabot/alerts; configure branch protection; add repo metadata if desired.
 
-### P4 — Website deployment (operator go-ahead)
-- Preview `web/` locally, verify links/CSP/light-dark/no daemon connection/no analytics.
-- Deploy to Cloudflare Pages at `studio.kovina.org` (design choice) or Vercel static (`web/vercel.json`); post-deploy audit every link 200, CSP enforced, no credentials/local API references.
+### P4 — Website deployment (completed 2027-01-01)
+- Deployed static `web/` to Vercel Hobby project `openstudio-web` → https://openstudio-web.vercel.app. Verified HTTP 200 and CSP/security headers.
+- `studio.kovina.org` attached to the project; DNS record at Cloudflare is pending (add CNAME `studio` → `cname.vercel-dns.com`).
 - Optional: add OpenStudio to kovina.org catalog (separate kovina repo change, operator approval).
 
 ### P5 — Future native clients (each needs its own approved design)

@@ -11,7 +11,8 @@
   <a href="docs/Architecture.md">Architecture</a> ·
   <a href="docs/HANDOFF.md">Current State</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="ROADMAP.md">Roadmap</a>
+  <a href="ROADMAP.md">Roadmap</a> ·
+  <a href="https://openstudio-web.vercel.app">Showcase</a>
 </p>
 
 <br>
@@ -99,7 +100,7 @@ The authoritative, continuously maintained breakdown lives in [`docs/HANDOFF.md`
 
 - **Implemented and verified on Linux/WSL:** engine + SQLite persistence/migrations/integrity, loopback transport with pairing/CSRF/origin/session controls, CLI core, vault (passphrase path; encrypted; write-only metadata), bubblewrap T1 sandbox with descendant-tracked tree kill and explicit T0 opt-in audit, process host (PTY + pipes, spawn-error settlement, sampling), git worktrees with stacked branches and approval-gated snapshot commits, Claude Code / Hermes / Codex adapters (argv/parsing/probes) + deterministic fixture adapter, scoped agent bridge, approvals/policies/budgets/ledger/pricing, knowledge/context bundles, recovery and halt, React/Vite UI (Pairing, Floor, Workstation with xterm.js, Projects, Call sheet, Ledger, Settings), docs, tests, CI workflow and static showcase files.
 - **Implemented but not yet verified:** live real-agent model runs (no paid runs were made), real GitHub/Vercel network calls (tested with mocked fetch; denial path tested), OS keychain on real Secret Service/macOS Keychain, Windows-native and macOS runtimes/CI runners, hosted website serving, automated browser E2E/axe, coverage report, full OpenAPI conformance test.
-- **Scaffolded only (not implemented):** **Tauri 2 desktop shell** (`src/desktop` — notes/config outline only; the web UI is the desktop-oriented client today), **mobile client and 3D office** (`src/clients`, `src/visualization3d` — READMEs only), and the **hosted static showcase** (`web/` — prepared, **not deployed**, never connects to the local daemon).
+- **Scaffolded only (not implemented):** **Tauri 2 desktop shell** (`src/desktop` — notes/config outline only; the web UI is the desktop-oriented client today), **mobile client and 3D office** (`src/clients`, `src/visualization3d` — READMEs only). The **hosted static showcase** is live at https://openstudio-web.vercel.app (`web/`, zero-JS, never connects to the local daemon).
 - **Real model calls in automated tests:** none — harness probes (`--version`) and argv/parsing/bridge tests run; live runs with real credentials are a manual operator step because they spend money. No external publishing/pushing/deploying is performed automatically.
 
 Honest limitations are listed in [`docs/Security.md`](docs/Security.md) (T0 platforms, bounded budget overshoot, plaintext DB under OS full-disk encryption, WSL keychain fallback, resource enforcement limited to wall-clock time and concurrency caps, etc.). The CI workflow targets Ubuntu, macOS and Windows, but validation in this session was performed on Linux/WSL only — macOS and Windows runners have not yet been observed green. No automated browser E2E suite is included; the UI was validated by TypeScript/build/serving tests and a live browser session recorded in `docs/HISTORY.md`.
@@ -129,6 +130,7 @@ Design language: dark-mode-first true black, one accent (`#B45309` studio brass)
 
 | Version | Date | Highlights |
 |---|---|---|
+| v0.1.1 | Jan 2027 | Public repository publication (history and `v0.1.0` tag preserved), docs path scrub, Dependabot config, static showcase deployed. No behavior changes. |
 | v0.1.0 | Dec 2026 | First functional release: local orchestration daemon, sandboxed runs, Claude Code/Hermes/Codex adapters + bridge, approvals/budgets/ledger, React studio UI, CLI, docs, CI. |
 
 [Full changelog →](CHANGELOG.md)

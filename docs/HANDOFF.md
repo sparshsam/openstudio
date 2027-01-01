@@ -2,9 +2,11 @@
 
 > **Status:** v0.1.0 (Experimental) — implemented, reviewed and validated on Linux/WSL.
 > **Date:** 2026-12-29
-> **Repository:** `/home/spars/repos/openstudio`, branch `main`, **local only — no git remote configured, nothing pushed**.
+> **Repository:** `sparshsam/openstudio` (public since 2027-01-01), branch `main`.
 > **Release tag:** `v0.1.0` → `0c909d0` (immutable; preserve it).
 > **Read this after `CLAUDE.md`.** This document lets a fresh agent resume without the previous conversation.
+>
+> **Update 2027-01-01 (publication):** Repository published publicly at https://github.com/sparshsam/openstudio — `main`, immutable `v0.1.0` tag at `0c909d0`, and `v0.1.1` (documentation/publication release; no application behavior change). Static showcase `web/` deployed at https://openstudio-web.vercel.app (`studio.kovina.org` attached, DNS pending); OpenStudio enrolled in the private Kovina Operations registry (`sparshsam/kovina-operations`) at Tier 1 with founder-only merge/release. Functional code and next-session priorities (§9) are otherwise unchanged.
 
 ---
 

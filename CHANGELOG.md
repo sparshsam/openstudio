@@ -2,6 +2,21 @@
 
 All notable changes to OpenStudio are documented here. Format follows Keep a Changelog; versions follow Semantic Versioning.
 
+## [0.1.1] — 2027-01-01
+
+Documentation and public-publication release. No application behavior changes; `v0.1.0` tag and history preserved untouched.
+
+### Added
+- Public GitHub repository: https://github.com/sparshsam/openstudio (`main`, `v0.1.0` tag preserved at `0c909d0`, new `v0.1.1` tag).
+- `docs/Publication.md` orientation and deployment/operations pointers; static showcase `web/` deployed at https://openstudio-web.vercel.app (custom domain studio.kovina.org attached; DNS record pending).
+- Dependabot configuration (`.github/dependabot.yml`) for npm workspaces and GitHub Actions.
+- Kovina Operations governance context: OpenStudio enrolled in the private operations registry (Tier 1 maintenance, founder-only merge/release; no billable execution authorized).
+
+### Changed
+- Scrubbed local filesystem paths from public documentation.
+- Updated `CLAUDE.md`, `AGENTS.md`, `docs/HANDOFF.md` and `ROADMAP.md` to reflect published state and the autonomous-operations boundary.
+- Version bumped to 0.1.1 across root and UI manifests, daemon `VERSION`, and transport default.
+
 ## [0.1.0] — 2026-12-28
 
 First functional release (Experimental). A local-first operating environment for directing multiple AI agents across Kovina projects.
@@ -76,4 +91,5 @@ First functional release (Experimental). A local-first operating environment for
 - Rewrote `CLAUDE.md`, `AGENTS.md` and `ROADMAP.md` to reflect the actual v0.1.0 implementation, Kovina Standards v1.2.0, security boundaries and operating procedures.
 - Reconciled `README.md`, `docs/Architecture.md`, `docs/Security.md`, `docs/Development.md`, `docs/Deployment.md` and `docs/HISTORY.md` with the implemented and verified state. No application code changes; no push, deploy, publish or paid agent runs; `v0.1.0` tag unchanged.
 
+[0.1.1]: https://github.com/sparshsam/openstudio/releases/tag/v0.1.1
 [0.1.0]: https://github.com/sparshsam/openstudio/releases/tag/v0.1.0

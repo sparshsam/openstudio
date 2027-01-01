@@ -8,13 +8,14 @@
 - **Plan (historical):** `docs/superpowers/plans/2026-12-28-openstudio-implementation.md`
 - **Kovina Standards v1.2.0:** https://github.com/sparshsam/kovina/tree/main/standards (required: Manifesto, Brand Guidelines, Design Playbook, Product Architecture Playbook; Authority Map in `standards/README.md`)
 
-## Current state (2026-12-29)
+## Current state (2027-01-01)
 
-- **Version:** v0.1.0 (Experimental), tag `v0.1.0` at `0c909d0`, local-only repo (`main`), **no remote, nothing pushed**.
+- **Version:** v0.1.1 (Experimental), public repo https://github.com/sparshsam/openstudio (`main`); `v0.1.0` tag preserved at `0c909d0`; `v0.1.1` publication/docs release. Static showcase deployed at https://openstudio-web.vercel.app (`studio.kovina.org` DNS pending). Enrolled in private Kovina Operations (`sparshsam/kovina-operations`) at Tier 1; merge/release remain founder-only.
 - **Verified on Linux/WSL:** typecheck, lint, boundaries, build, 119 tests / 24 files, 0 leaked sandboxed processes, live browser (fixture runs, UI screens, CSP clean), live CLI `status/halt/resume`, harness `--version` probes (Claude Code 2.1.358, Hermes v1.1.2, Codex 0.141.0).
-- **Implemented but unverified:** live real-agent model runs; real GitHub/Vercel API calls; OS keychain on real Linux/macOS; Windows-native/macOS runtimes and CI runners; deployed website; automated browser E2E/axe; coverage; full OpenAPI conformance test.
-- **Scaffolded only:** `src/desktop` (Tauri 2), `src/visualization3d`, `src/clients`, `web/` static showcase (prepared, not deployed).
-- **Next-session priorities (full detail in `docs/HANDOFF.md` §9 and `ROADMAP.md`):** P0 real-agent validation (operator-approved, cost-aware, scratch repo) → P1 remaining engineering issues (resource limits/retention, transaction tightening, OpenAPI conformance, scheduler/UI polish, engine split) → P2 cross-platform verification (macOS, Windows, CI runners) → P3 GitHub publication (operator go-ahead) → P4 website deployment (operator go-ahead) → P5 future native clients (Tauri/mobile/3D; each needs its own design).
+- **Implemented but unverified:** live real-agent model runs; real GitHub/Vercel API calls; OS keychain on real Linux/macOS; Windows-native/macOS local runtimes (CI matrix now on GitHub Actions — see Actions results); automated browser E2E/axe; coverage; full OpenAPI conformance test.
+- **Scaffolded only:** `src/desktop` (Tauri 2), `src/visualization3d`, `src/clients`. `web/` static showcase is deployed at https://openstudio-web.vercel.app.
+- **Completed 2027-01-01:** P3 GitHub publication (public repo, CI matrix, CodeQL) and P4 static showcase deployment (Vercel; DNS for studio.kovina.org pending).
+- **Next-session priorities (full detail in `docs/HANDOFF.md` §9 and `ROADMAP.md`):** P0 real-agent validation (operator-approved, cost-aware, scratch repo) → P1 remaining engineering issues (resource limits/retention, transaction tightening, OpenAPI conformance, scheduler/UI polish, engine split) → P2 cross-platform verification (macOS, Windows, CI runners) → P5 future native clients (Tauri/mobile/3D; each needs its own design).
 
 ## Invariants every agent must preserve
 

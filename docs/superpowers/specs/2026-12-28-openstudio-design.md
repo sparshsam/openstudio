@@ -757,7 +757,7 @@ Release mapping (SemVer, Kovina Release Process — Experimental `0.x`): Phase 1
 ### Phase 0 — Foundation & Standards
 **Goal:** A compliant, buildable skeleton with contracts-first discipline and zero product logic.
 **Deliverables:**
-- Initialize git repo `/home/spars/repos/openstudio` (local only; no push until operator says so), branch strategy `main` protected once remote exists.
+- Initialize the repository (published publicly 2027-01-01 as `sparshsam/openstudio`), branch strategy `main` protected once the remote exists.
 - Required root files: README (showroom draft), LICENSE AGPL-3.0, CHANGELOG (Unreleased), CONTRIBUTING, SECURITY, CODE_OF_CONDUCT, SUPPORT, PRIVACY (local-only data statement), ROADMAP, CLAUDE.md (standards block), AGENTS.md, `.gitignore`, `.nvmrc`, `.env.example`, `.prettierrc`, `eslint.config.mjs`, `tsconfig.base.json`, `package.json` (npm workspaces).
 - `src/` package skeletons with dependency-boundary config; only `contracts` and `engine/ports` types populated; placeholder READMEs for desktop/mobile/3D/website per §7.
 - `docs/` initial: Architecture.md (this design summarized), Development.md, ADR/0001-typescript-first-architecture.md, ADR/0002-local-transport-and-auth.md, ADR/0003-contracts-versioning.md, Security.md (threat model), Platforms.md, Operations.md (recovery/halt semantics), Contracts.md, Adapters.md (contract draft), Testing.md, Deployment.md.
