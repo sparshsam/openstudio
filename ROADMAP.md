@@ -1,6 +1,6 @@
 # Roadmap
 
-OpenStudio is developed in validated phases (design: `docs/superpowers/specs/2026-12-28-openstudio-design.md` §9). Current release: **v0.1.1 (Experimental)** — published publicly at https://github.com/sparshsam/openstudio (`v0.1.0` tag preserved at `0c909d0`; `v0.1.1` docs/publication release). Full state, verification evidence, limitations and technical debt live in [`docs/HANDOFF.md`](docs/HANDOFF.md).
+OpenStudio is developed in validated phases (design: `docs/superpowers/specs/2026-12-28-openstudio-design.md` §9). Current release: **v0.1.2 (Experimental)** — published publicly at https://github.com/sparshsam/openstudio (`v0.1.0` tag preserved at `0c909d0`; `v0.1.1` docs/publication release). Full state, verification evidence, limitations and technical debt live in [`docs/HANDOFF.md`](docs/HANDOFF.md).
 
 ## Where v0.1.0 stands
 
@@ -40,7 +40,7 @@ OpenStudio is developed in validated phases (design: `docs/superpowers/specs/202
 
 ### P2 — Cross-platform verification
 - Run suite + `docs/Platforms.md` manual checklists on macOS (Keychain via `security`, PTY, T0 opt-in) and Windows native (ConPTY, `taskkill`, passphrase vault, paths, T0 disclosure).
-- Observe CI matrix green on Ubuntu/macOS/Windows and fix platform failures.
+- CI matrix green observed on Ubuntu/macOS/Windows (2027-01-01, PR #9); local macOS/Windows manual checklists remain.
 - Design/implement T2 sandbox tiers separately (macOS `sandbox-exec`, Windows AppContainer/Job Object FS isolation) with real negative/positive tests; only claim tiers that are enforced and labeled.
 
 ### P3 — GitHub publication (completed 2027-01-01)

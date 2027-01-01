@@ -2,6 +2,25 @@
 
 All notable changes to OpenStudio are documented here. Format follows Keep a Changelog; versions follow Semantic Versioning.
 
+## [0.1.2] — 2027-01-01
+
+Cross-platform CI stabilization release (fixes from PR #9).
+
+### Fixed
+- **Windows:** `openDatabase` now closes the SQLite handle when PRAGMA setup fails on a corrupt database file (prevents EBUSY file-lock leaks in tests/cleanup and descriptor leaks everywhere).
+- **Windows:** bubblewrap argument builder uses POSIX destinations (`/home/agent/...`) for sandbox-internal paths regardless of host OS.
+- **Windows:** process host supplies non-secret system environment essentials (SystemRoot, ComSpec, TEMP, etc.) to child processes so ConPTY/Node start correctly under the environment allowlist.
+- **Windows:** `sample()` uses `tasklist` instead of POSIX `ps`; PTY `kill()` terminates the process tree via `taskkill /T /F`.
+- **Windows:** PTY test sends CRLF Enter (terminal-correct) with failure diagnostics.
+- **macOS:** postinstall ensures node-pty `spawn-helper` binaries are executable, fixing `posix_spawnp failed` on fresh installs.
+
+### Added
+- `src/process-host/src/platform.ts` with unit-tested platform helpers (`tests/unit/platform-helpers.test.ts`).
+
+### Changed
+- GitHub Actions CI matrix observed green on Ubuntu, macOS and Windows; branch protection on `main` requires those checks + CodeQL; secret scanning, push protection and Dependabot security updates enabled.
+- Version bumped to 0.1.2 (manifests, daemon VERSION, transport default). `v0.1.0` tag remains at `0c909d0`.
+
 ## [0.1.1] — 2027-01-01
 
 Documentation and public-publication release. No application behavior changes; `v0.1.0` tag and history preserved untouched.
@@ -91,5 +110,6 @@ First functional release (Experimental). A local-first operating environment for
 - Rewrote `CLAUDE.md`, `AGENTS.md` and `ROADMAP.md` to reflect the actual v0.1.0 implementation, Kovina Standards v1.2.0, security boundaries and operating procedures.
 - Reconciled `README.md`, `docs/Architecture.md`, `docs/Security.md`, `docs/Development.md`, `docs/Deployment.md` and `docs/HISTORY.md` with the implemented and verified state. No application code changes; no push, deploy, publish or paid agent runs; `v0.1.0` tag unchanged.
 
+[0.1.2]: https://github.com/sparshsam/openstudio/releases/tag/v0.1.2
 [0.1.1]: https://github.com/sparshsam/openstudio/releases/tag/v0.1.1
 [0.1.0]: https://github.com/sparshsam/openstudio/releases/tag/v0.1.0

@@ -10,7 +10,7 @@
 
 ## Current state (2027-01-01)
 
-- **Version:** v0.1.1 (Experimental), public repo https://github.com/sparshsam/openstudio (`main`); `v0.1.0` tag preserved at `0c909d0`; `v0.1.1` publication/docs release. Static showcase deployed at https://openstudio-web.vercel.app (`studio.kovina.org` DNS pending). Enrolled in private Kovina Operations (`sparshsam/kovina-operations`) at Tier 1; merge/release remain founder-only.
+- **Version:** v0.1.2 (Experimental), public repo https://github.com/sparshsam/openstudio (`main`, protected: required Ubuntu/macOS/Windows CI + CodeQL checks); `v0.1.0` tag preserved at `0c909d0`; v0.1.1 publication, v0.1.2 cross-platform fixes. CI matrix observed green on all three OSes. Static showcase deployed at https://openstudio-web.vercel.app (`studio.kovina.org` DNS pending). Enrolled in private Kovina Operations (`sparshsam/kovina-operations`) at Tier 1; merge/release remain founder-only.
 - **Verified on Linux/WSL:** typecheck, lint, boundaries, build, 119 tests / 24 files, 0 leaked sandboxed processes, live browser (fixture runs, UI screens, CSP clean), live CLI `status/halt/resume`, harness `--version` probes (Claude Code 2.1.358, Hermes v1.1.2, Codex 0.141.0).
 - **Implemented but unverified:** live real-agent model runs; real GitHub/Vercel API calls; OS keychain on real Linux/macOS; Windows-native/macOS local runtimes (CI matrix now on GitHub Actions — see Actions results); automated browser E2E/axe; coverage; full OpenAPI conformance test.
 - **Scaffolded only:** `src/desktop` (Tauri 2), `src/visualization3d`, `src/clients`. `web/` static showcase is deployed at https://openstudio-web.vercel.app.

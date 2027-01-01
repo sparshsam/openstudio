@@ -81,7 +81,7 @@ function readBody(req: IncomingMessage): Promise<string> {
 }
 
 export function createTransportServer(options: TransportOptions): TransportHandle {
-  const version = options.version ?? '0.1.1';
+  const version = options.version ?? '0.1.2';
   const logger = options.logger ?? { debug() {}, info() {}, warn() {}, error() {} };
   let currentPort: number | null = null;
 

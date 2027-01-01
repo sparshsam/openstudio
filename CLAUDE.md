@@ -16,7 +16,7 @@ Also read `standards/README.md` (Authority Map) in the kovina repo for shared/pl
 # OpenStudio — Agent Notes
 
 > Local-first, privacy-first operating environment for managing an AI-native software studio.
-> **Current release:** v0.1.1 (Experimental) — public repo https://github.com/sparshsam/openstudio (`v0.1.0` tag at `0c909d0` preserved; `v0.1.1` publication/docs release); static showcase deployed at https://openstudio-web.vercel.app (`studio.kovina.org` DNS pending).
+> **Current release:** v0.1.2 (Experimental) — public repo https://github.com/sparshsam/openstudio (`v0.1.0` tag at `0c909d0` preserved; `v0.1.1` publication release; `v0.1.2` cross-platform CI fixes); static showcase deployed at https://openstudio-web.vercel.app (`studio.kovina.org` DNS pending). Branch protection on `main` requires Ubuntu/macOS/Windows CI + CodeQL.
 > **Handoff / state:** `docs/HANDOFF.md` — read it immediately after this file. It contains the full repository state, verification results, status classification, technical debt and prioritized next-session roadmap.
 > **Design authority:** `docs/superpowers/specs/2026-12-28-openstudio-design.md` (approved 2026-12-28; operator chose Option 1 sandboxing).
 > **Implementation plan (historical):** `docs/superpowers/plans/2026-12-28-openstudio-implementation.md`
@@ -154,7 +154,7 @@ Additional implemented decisions:
 
 **Verified on Linux/WSL:** typecheck, lint (0 errors/warnings), boundaries, build (UI main 288.87 kB/gzip 85.52 kB, xterm lazy chunk), 119 tests / 24 files passing, 0 leaked sandboxed processes after suite, live browser session (pairing, workspace, agents, tasks, sandboxed fixture runs committing in isolated worktrees, $0.25 ledger, budgets, pricing, sessions; zero console errors after CSP fixes), live CLI `status/halt/resume` via vault passphrase token, harness probes (`claude` 2.1.358, `hermes` v1.1.2, `codex` 0.141.0 — no model calls).
 
-**Implemented but unverified:** live real-agent model runs; real GitHub/Vercel network calls with real tokens; OS keychain backends on real Linux Secret Service/macOS Keychain; Windows-native and macOS runtimes/CI runners (workflow configured for all 3 OSes; GitHub Actions CI matrix results observed 2027-01-01 — see GitHub Actions); automated browser E2E/axe; coverage report; full handler-vs-OpenAPI conformance test.
+**Implemented but unverified:** live real-agent model runs; real GitHub/Vercel network calls with real tokens; OS keychain backends on real Linux Secret Service/macOS Keychain; Windows-native and macOS local runtimes (GitHub Actions CI matrix is now observed green on all three OSes); automated browser E2E/axe; coverage report; full handler-vs-OpenAPI conformance test.
 
 **Scaffolded only:** `src/desktop` (Tauri 2), `src/visualization3d` (3D office), `src/clients` (mobile). `web/` static showcase is deployed at https://openstudio-web.vercel.app (custom domain DNS pending).
 
