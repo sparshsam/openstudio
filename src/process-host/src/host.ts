@@ -12,6 +12,7 @@ import {
   type ProcessSpec,
 } from '@openstudio/contracts';
 import { buildBwrapArgs } from './sandbox.ts';
+import { ensurePlatformEnv, parseTasklistMemoryKb } from './platform.ts';
 
 export interface ProcessHostOptions {
   bwrapPath?: string;
@@ -109,7 +110,7 @@ export function createProcessHost(options: ProcessHostOptions = {}): ProcessHost
   function spawn(spec: ProcessSpec): ManagedProcessHandle {
     const caps = capabilities();
     let argv = spec.argv;
-    const env = sanitizeEnv(spec.env);
+    const env = ensurePlatformEnv(sanitizeEnv(spec.env), platform);
 
     if (spec.sandbox) {
       if (spec.sandbox.tier === 'linux-namespaces') {
@@ -376,7 +377,15 @@ export function createProcessHost(options: ProcessHostOptions = {}): ProcessHost
   }
 
   function sample(pid: number): ProcessSample {
-    if (platform === 'win32') return { pid, rssMb: 0, cpuPercent: 0 };
+    if (platform === 'win32') {
+      try {
+        const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 3000 });
+        const kb = parseTasklistMemoryKb(out);
+        return { pid, rssMb: kb ? Math.round((kb / 1024) * 10) / 10 : 0, cpuPercent: 0 };
+      } catch {
+        return { pid, rssMb: 0, cpuPercent: 0 };
+      }
+    }
     try {
       const out = execFileSync('ps', ['-eo', 'pid=,ppid=,rss=,pcpu='], { encoding: 'utf8', timeout: 3000 });
       const rows: { pid: number; ppid: number; rssKb: number; cpu: number }[] = [];

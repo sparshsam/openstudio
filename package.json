@@ -44,7 +44,8 @@
     "build": "bash scripts/build.sh",
     "build:ui": "npm run build -w @openstudio/ui",
     "dev": "bash scripts/dev.sh",
-    "start": "node bin/openstudio.mjs"
+    "start": "node bin/openstudio.mjs",
+    "postinstall": "node scripts/ensure-pty-helper.mjs"
   },
   "dependencies": {
     "@sinclair/typebox": "^0.34.0",
