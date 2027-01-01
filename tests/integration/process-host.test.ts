@@ -33,11 +33,20 @@ describe('process host', () => {
     });
     handle.onData((d) => (out += d));
     handle.onExit(() => (exited = true));
-    await waitFor(() => out.includes('ready'));
-    handle.write('hello pty\n');
-    await waitFor(() => out.includes('echo: hello pty'));
+    // Real terminals (including Windows ConPTY) deliver Enter as CR; a bare LF does not
+    // submit a line on ConPTY. Send CRLF so the fixture's newline parser works on all OSes.
+    const enter = process.platform === 'win32' ? '\r\n' : '\n';
+    await waitFor(() => out.includes('ready')).catch(() => {
+      throw new Error(`PTY did not emit ready; output=${JSON.stringify(out)}`);
+    });
+    handle.write(`hello pty${enter}`);
+    await waitFor(() => out.includes('echo: hello pty')).catch(() => {
+      throw new Error(`PTY did not echo input; output=${JSON.stringify(out)}`);
+    });
     handle.kill('SIGTERM');
-    await waitFor(() => exited);
+    await waitFor(() => exited).catch(() => {
+      throw new Error(`PTY did not exit; output=${JSON.stringify(out)}`);
+    });
     expect(out).toContain('echo: hello pty');
   });
 
