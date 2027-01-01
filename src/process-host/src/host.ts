@@ -168,6 +168,12 @@ export function createProcessHost(options: ProcessHostOptions = {}): ProcessHost
         write: (data) => term.write(data),
         resize: (cols, rows) => term.resize(Math.max(1, cols), Math.max(1, rows)),
         kill: (signal) => {
+          // ConPTY does not reliably terminate the child on kill() (POSIX signal semantics
+          // do not exist on Windows). Terminate the full tree with taskkill, then let
+          // node-pty close the pseudoconsole.
+          if (platform === 'win32' && term.pid) {
+            spawnSync('taskkill', ['/PID', String(term.pid), '/T', '/F'], { stdio: 'ignore' });
+          }
           try {
             term.kill(signal);
           } catch {
