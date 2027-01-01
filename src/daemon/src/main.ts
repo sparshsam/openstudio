@@ -16,7 +16,7 @@ import { createFixtureAdapter } from '@openstudio/adapters-fixture';
 import { AuthService, createTransportServer, type TransportHandle } from '@openstudio/transport';
 import { createIntegrationRouter } from './integration-router.ts';
 
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 
 export interface DaemonOptions {
   dataDir?: string;
