@@ -4,7 +4,7 @@
 
 - **Design authority:** `docs/superpowers/specs/2026-12-28-openstudio-design.md`
 - **Handoff / state / verification / debt / roadmap:** `docs/HANDOFF.md`
-- **Decisions:** `docs/ADR/0001`–`0005`
+- **Decisions:** `docs/ADR/0001`–`0006` (0006: DeepSeek primary provider + DeepSeek Harness adapter; see `docs/Providers.md`)
 - **Plan (historical):** `docs/superpowers/plans/2026-12-28-openstudio-implementation.md`
 - **Kovina Standards v1.2.0:** https://github.com/sparshsam/kovina/tree/main/standards (required: Manifesto, Brand Guidelines, Design Playbook, Product Architecture Playbook; Authority Map in `standards/README.md`)
 

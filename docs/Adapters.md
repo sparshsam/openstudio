@@ -77,6 +77,15 @@ Completion rule: a run completes when `task_complete` is called (summary recorde
 - Parsing: `thread.started` → `session_handle`; `turn.completed` usage → `usage`; `item.completed` agent_message → `assistant_message`; `error`/`turn.failed` → `error`.
 - `approvalBridge: 'none'` — Codex runs under its own `workspace-write` sandbox inside OpenStudio's outer T1 sandbox; native approval wiring is future work.
 
+### DeepSeek Harness (`deepseek-harness`) — `dsh` 0.4.x (developer preview)
+
+- Probe: `dsh --version` (override binary with `OPENSTUDIO_DSH_BIN`); `harnessPaths`: `~/.dsh`.
+- Managed-only argv: `dsh headless --json --permission-mode workspace-write --approval-policy never [--add-dir <gitDir>] [--session-id <handle>] <contextPrompt + bridge instructions>`.
+- Fail-closed: `--approval-policy never` rejects any tool call needing human approval rather than auto-approving it; no permission-bypass flags and never `danger-full-access`.
+- Credentials: `DEEPSEEK_API_KEY` from the resolved provider secret only; no model selection flag (headless defaults to `deepseek-flash`; profile patch can change it).
+- Parsing: NDJSON events — `session` → `session_handle`; `text` → `assistant_message`; `tool_call`/`tool_result` → matching events; `final` with `reason.kind === "completed"` → `completed`, otherwise `error`; `error` → `error`; everything else → `raw_output` (never dropped).
+- Usage reporting is marked unavailable (`usageReporting: false`); token/cost accounting for autonomous runs is recorded by the Kovina Operations ledger from DeepSeek session data (estimated when provider usage is not exposed).
+
 ### Fixture (`fixture`) — dev/test only
 
 Enabled only with `OPENSTUDIO_ENABLE_FIXTURE=1` (or `--fixture`). Behaviour chosen by `OPENSTUDIO_FIXTURE_BEHAVIOR`: `complete` (default), `commit`, `dirty`, `usage`, `usage_tokens_only`, `need_approval`, `fail`, `hang`, `sleep:<ms>`. It is a real node process using the real bridge, sandbox, worktree and ledger — but makes **no model calls**. Never enable in production.

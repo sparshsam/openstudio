@@ -53,7 +53,12 @@ export function providerEnv(provider?: ProviderProfile, secrets?: Record<string,
       env.OPENAI_BASE_URL = provider.baseUrl ?? 'https://openrouter.ai/api/v1';
       break;
     case 'deepseek':
-      if (apiKey) env.OPENAI_API_KEY = apiKey;
+      // DeepSeek-native harnesses (e.g. DeepSeek Harness `dsh`) read DEEPSEEK_API_KEY;
+      // OpenAI-compatible harnesses read OPENAI_API_KEY + OPENAI_BASE_URL.
+      if (apiKey) {
+        env.DEEPSEEK_API_KEY = apiKey;
+        env.OPENAI_API_KEY = apiKey;
+      }
       env.OPENAI_BASE_URL = provider.baseUrl ?? 'https://api.deepseek.com/v1';
       break;
     case 'local':

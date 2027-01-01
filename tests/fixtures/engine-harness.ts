@@ -11,6 +11,7 @@ import { createFixtureAdapter } from '@openstudio/adapters-fixture';
 import { createClaudeCodeAdapter } from '@openstudio/adapters-claude-code';
 import { createHermesAdapter } from '@openstudio/adapters-hermes';
 import { createCodexAdapter } from '@openstudio/adapters-codex';
+import { createDeepSeekHarnessAdapter } from '@openstudio/adapters-deepseek-harness';
 import { createEngine, OpenStudioError } from '@openstudio/engine';
 import type { Engine, EventBus, ProcessHost } from '@openstudio/engine';
 import type { AgentAdapter, EventEnvelope, IntegrationActionRequest, IntegrationActionResult, IntegrationPort } from '@openstudio/contracts';
@@ -102,6 +103,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   adapters.set('claude-code', createClaudeCodeAdapter());
   adapters.set('hermes', createHermesAdapter());
   adapters.set('codex', createCodexAdapter());
+  adapters.set('deepseek-harness', createDeepSeekHarnessAdapter());
   for (const extra of options.extraAdapters ?? []) adapters.set(extra.id, extra);
   const bus = new SimpleBus();
   const integration = new FakeIntegration();

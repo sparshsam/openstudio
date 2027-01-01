@@ -13,6 +13,7 @@ import { createClaudeCodeAdapter } from '@openstudio/adapters-claude-code';
 import { createHermesAdapter } from '@openstudio/adapters-hermes';
 import { createCodexAdapter } from '@openstudio/adapters-codex';
 import { createFixtureAdapter } from '@openstudio/adapters-fixture';
+import { createDeepSeekHarnessAdapter } from '@openstudio/adapters-deepseek-harness';
 import { AuthService, createTransportServer, type TransportHandle } from '@openstudio/transport';
 import { createIntegrationRouter } from './integration-router.ts';
 
@@ -189,6 +190,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<DaemonHa
     adapters.set('claude-code', createClaudeCodeAdapter());
     adapters.set('hermes', createHermesAdapter());
     adapters.set('codex', createCodexAdapter());
+    adapters.set('deepseek-harness', createDeepSeekHarnessAdapter());
     const fixtureEnabled = options.enableFixture ?? process.env.OPENSTUDIO_ENABLE_FIXTURE === '1';
     if (fixtureEnabled) {
       adapters.set('fixture', createFixtureAdapter({ behavior: process.env.OPENSTUDIO_FIXTURE_BEHAVIOR ?? 'complete' }));

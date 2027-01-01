@@ -21,6 +21,7 @@
     "@openstudio/bridge": "*",
     "@openstudio/integration-github": "*",
     "@openstudio/integration-vercel": "*",
-    "@openstudio/transport": "*"
+    "@openstudio/transport": "*",
+    "@openstudio/adapters-deepseek-harness": "*"
   }
 }

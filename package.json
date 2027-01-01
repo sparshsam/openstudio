@@ -20,6 +20,7 @@
     "src/adapters/hermes",
     "src/adapters/codex",
     "src/adapters/fixture",
+    "src/adapters/deepseek-harness",
     "src/bridge",
     "src/integrations/github",
     "src/integrations/vercel",
