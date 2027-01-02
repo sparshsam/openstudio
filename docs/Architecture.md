@@ -124,7 +124,7 @@ Migrations are ordered, idempotent, with down migrations where practical (`src/p
 
 | Standard | How OpenStudio complies |
 |---|---|
-| Manifesto | AGPL-3.0; local-first; no telemetry/accounts; open formats; docs + tests part of shipping; AI accountability via approval gates. |
+| Manifesto | GPL-3.0-only; local-first; no telemetry/accounts; open formats; docs + tests part of shipping; AI accountability via approval gates. |
 | Brand Guidelines | Wordmark-only Kovina parent; `OpenStudio` naming; calm voice; Kovina accent `#099019` reserved as ecosystem accent, app accent `#B45309`. |
 | Design Playbook | Machine metaphor (studio floor + control room); dark-first true black; one accent; pill controls; hierarchy via typography/space; no card grids/widgets; intentional empty/loading/error states; review checklist applied in `src/ui`. |
 | Product Architecture Playbook | Fixed layout containers/spacing (section spacing 48–120px, max width 1440px), single dominant message per viewport; responsive 3-col → 2-col → 1-col translation; mobile single column. |
