@@ -7,7 +7,12 @@ All notable changes to OpenStudio are documented here. Format follows Keep a Cha
 ### Added
 - `@openstudio/adapters-deepseek-harness` — managed-headless adapter for the official DeepSeek Harness (`dsh headless --json --permission-mode workspace-write --approval-policy never`), registered in the daemon and test harness.
 - DeepSeek provider primary strategy: `docs/Providers.md`, ADR 0006, provider env now maps DeepSeek secrets to `DEEPSEEK_API_KEY` as well as OpenAI-compatible vars.
-- Unit tests for DeepSeek Harness argv (no bypass flags), resume, NDJSON event parsing and provider env mapping.
+- Unit tests for DeepSeek Harness argv (no bypass flags), resume, NDJSON event parsing and provider env mapping (suite total 126 tests / 26 files).
+- Closeout documentation update (2027-01-02): README current state, CLAUDE.md/AGENTS.md, `docs/HANDOFF.md` current-state block + DeepSeek-first next-session roadmap, ROADMAP updates; zero-spend and provider boundary documented.
+
+### Changed
+- Repository license standardized to **GPL-3.0-only** (PR #16): replaced AGPL-3.0 `LICENSE` with GPL-3.0-only text, added `NOTICE` and `TRADEMARKS.md`, updated package metadata, README, CONTRIBUTING, web terms and Architecture references. AGPL-3.0 mentions in historical design docs/plan and the v0.1.0 changelog entry describe the original v0.1.0 license state.
+- DeepSeek is the sole authorized autonomous provider (founder correction 2027-01-01): DeepSeek Harness adapter is managed-headless only; ChatGPT Plus documented as founder-directed complementary tooling only; no Claude/Anthropic/OpenAI API dependency. Autonomous execution remains zero-spend pending Kovina Operations AP-0002.
 
 ## [0.1.2] — 2027-01-01
 
