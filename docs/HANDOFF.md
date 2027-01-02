@@ -8,6 +8,15 @@
 >
 > **Update 2027-01-01 (publication):** Repository published publicly at https://github.com/sparshsam/openstudio — `main`, immutable `v0.1.0` tag at `0c909d0`, and `v0.1.1` (documentation/publication release; no application behavior change). Static showcase `web/` deployed at https://openstudio-web.vercel.app (`studio.kovina.org` attached, DNS pending); OpenStudio enrolled in the private Kovina Operations registry (`sparshsam/kovina-operations`) at Tier 1 with founder-only merge/release. Functional code and next-session priorities (§9) are otherwise unchanged.
 
+> **Closeout 2027-01-02 (CURRENT STATE — supersedes the historical snapshot below):**
+> - **Repository:** `sparshsam/openstudio` (public), `main` protected by required Ubuntu/macOS/Windows CI + CodeQL. Tags preserved: `v0.1.0` → `0c909d0`, `v0.1.1` → `e658038`, `v0.1.2` → `e07ed03`. `main` also contains merged **PR #15** (DeepSeek Harness adapter, `603c7cd`) and **PR #16** (license standardization to **GPL-3.0-only**, `7e7d299`; `NOTICE`, `TRADEMARKS.md`). No version tag was created after v0.1.2; the DeepSeek adapter is on `main` for the next release.
+> - **Verification:** local typecheck, lint, boundaries (23 packages), build and **126/126 tests (26 files)** pass on Linux/WSL; PR #15 and PR #16 CI checks all SUCCESS (Ubuntu/macOS/Windows + CodeQL); main CI for `v0.1.2` succeeded on all three OSes. No live model calls, no paid runs.
+> - **Provider strategy (founder correction 2027-01-01):** **DeepSeek API is the sole primary autonomous provider** via the official **DeepSeek Harness (`dsh headless`, pinned `@deepseek-ai/dsh@0.4.1-alpha.2`)** — OpenStudio adapter id `deepseek-harness` (managed-only, `--permission-mode workspace-write --approval-policy never`, no bypass flags). **ChatGPT Plus** is founder-directed complementary tooling only (not an API, no OpenAI API credits); no Claude subscription, Anthropic API, or OpenAI API exists or is authorized. See `docs/Providers.md` and `docs/ADR/0006-deepseek-primary-provider-and-harness.md`.
+> - **Zero-spend / pilot gate:** all DeepSeek autonomous execution is gated through the private **Kovina Operations** repository (`sparshsam/kovina-operations`): **AP-0002 pending** (bounded pilot), task **T-0008** blocked; zero-spend retained ($0, no provider credentials in GitHub). Exact founder setup (secrets + budget + flags) is in Kovina Operations `governance/providers.md` §6 and `HANDOFF.md`. OpenStudio is enrolled there at Tier 1 (founder-only merge/release).
+> - **Licensing:** current license is **GPL-3.0-only** with `NOTICE` and `TRADEMARKS.md`. AGPL-3.0 mentions in historical design docs/plan and the v0.1.0 changelog entry describe the original v0.1.0 license state (changed in PR #16).
+> - **Showcase:** https://openstudio-web.vercel.app live (HTTP 200, CSP headers verified); `studio.kovina.org` attached to the Vercel project, Cloudflare DNS CNAME pending.
+> - **Not implemented yet:** OpenStudio UI does not read Kovina Operations state (Milestone E); weekly review/mobile founder access live in Kovina Operations roadmap; live real-model validation of any adapter has never been performed (DeepSeek pilot is the first, pending AP-0002); browser E2E/axe, coverage report, OpenAPI conformance, resource limits/retention remain open (see §8). Dependabot reports dev-tooling alerts incl. 2 critical tinypool RCE (not shipped runtime deps) — Kovina Operations AP-0004/T-0007 pending.
+
 ---
 
 ## 1. Fresh-agent orientation (read order)
@@ -15,8 +24,8 @@
 1. `CLAUDE.md` — standards block, non-negotiable rules, repository map, commands, operating procedures.
 2. `docs/HANDOFF.md` — this file: state, verification, decisions, limitations, debt, next-session roadmap.
 3. Binding design authority: `docs/superpowers/specs/2026-12-28-openstudio-design.md` (approved 2026-12-28, including the operator's Option 1 sandbox decision).
-4. Architecture decision records: `docs/ADR/0001`–`0005`.
-5. Reference docs as needed: `docs/Architecture.md`, `docs/Security.md`, `docs/Operations.md`, `docs/Testing.md`, `docs/Platforms.md`, `docs/Contracts.md`, `docs/Adapters.md`, `docs/Development.md`, `docs/Deployment.md`.
+4. Architecture decision records: `docs/ADR/0001`–`0006` (0006: DeepSeek primary provider + DeepSeek Harness adapter).
+5. Reference docs as needed: `docs/Providers.md`, `docs/Architecture.md`, `docs/Security.md`, `docs/Operations.md`, `docs/Testing.md`, `docs/Platforms.md`, `docs/Contracts.md`, `docs/Adapters.md`, `docs/Development.md`, `docs/Deployment.md`.
 6. Kovina Standards v1.2.0 (required reading per Manifesto): `https://github.com/sparshsam/kovina/tree/main/standards` — Manifesto, Brand Guidelines, Design Playbook, Product Architecture Playbook, plus the Authority Map in `standards/README.md`.
 
 **Product in one line:** OpenStudio is Kovina's open-source, privacy-first, local-first operating environment for running an AI-native software studio — a loopback orchestration daemon, a virtual office web UI, real sandboxed agent processes, and fail-closed human oversight.
@@ -25,7 +34,7 @@
 
 ---
 
-## 2. Repository state
+## 2. Repository state (historical v0.1.0 snapshot — see Closeout 2027-01-02 above for current state)
 
 | Item | Value |
 |---|---|
@@ -197,40 +206,33 @@ scripts/dev.sh    # or: node bin/openstudio.mjs start --fixture
 
 ---
 
-## 9. Prioritized next-session roadmap
+## 9. Prioritized next-session roadmap (updated at closeout 2027-01-02)
 
-> Only P0–P2 are engineering work. P3–P5 involve external publishing/deployment and require the operator's explicit go-ahead. Do not start a new development phase without agreement.
+> Do not start a new development phase without founder agreement. Autonomous execution is DeepSeek-only and zero-spend until Kovina Operations **AP-0002** is approved and secrets/budgets/flags are set by the founder.
 
-### P0 — Real-agent validation (manual, operator-approved, cost-aware)
-1. Decide the test budget and provide provider credentials; use a **scratch git repo**, never a real project first.
-2. Start daemon with passphrase (or keychain), create provider profile + vault secret, create Claude Code agent, register scratch workspace.
-3. Run a small task; verify: real Claude session starts inside T1 sandbox with `~/.claude` config mounted; live process stream works; a non-allowlisted command/permission prompt appears in Call sheet with readable request details and approve/deny resumes/cancels correctly; `task_complete` completes; usage/cost recorded as reported/estimated; branch/commit behavior; Messages reach live session.
-4. Repeat with Hermes (interactive PTY, provider/model flags, bridge CLI), then Codex if desired; record evidence (events, screenshots of real runs, failure notes) in `docs/HISTORY.md` or a new `docs/qa/` file. Fix real-adapter defects with tests; do not weaken sandbox/approval boundaries.
-5. Validate one approval-gated integration action against real GitHub/Vercel tokens on a throwaway repo/project (push/PR/deploy), confirming no token appears in logs/argv/events.
+### P0 — DeepSeek autonomous pilot (blocked on founder AP-0002; zero-spend)
+1. Founder setup (Kovina Operations `governance/providers.md` §6): create dedicated DeepSeek key + add repo secrets `DEEPSEEK_API_KEY` and `OPS_AGENT_TOKEN` (fine-grained: only `sparshsam/openreader`); approve `AP-0002` (Option A recommended: $1/task · $2/day · $10/month · 500k tokens/task · 16,384 max output/request · concurrency 1 · 0 retries · `deepseek-flash`); apply policy/budget/task flags.
+2. Run Kovina Operations Actions → **DeepSeek Agent** → `T-0008` (OpenReader stale PR #76 hero icon 864px revival). It preflights, installs pinned `dsh@0.4.1-alpha.2`, runs `dsh headless` in workspace-write + approval-policy never, verifies, opens the OpenReader PR (never merged), records usage/cost/ledger/report.
+3. Independently QA the PR (separate DeepSeek session + deterministic checks — not an independent provider), founder review, then reset billable controls to zero.
+4. Live-model validation of the legacy Claude Code / Hermes / Codex adapters is **deferred** (no Anthropic/OpenAI/Claude subscription or API is available or authorized); keep their unit/argv/probe tests; no live calls.
+5. Validate one approval-gated integration action only against available real credentials on throwaway targets if/when authorized; never leak tokens to logs/argv/events.
 
-### P1 — Remaining engineering issues (in priority order)
-1. Resource enforcement + retention: implement idle/memory/CPU soft/hard limits via `ProcessHost.sample` and optional OS limits; evict `terminalBuffers`; scheduled log/event retention with Settings visibility; output byte caps.
-2. Transaction tightening: single transaction for startRun initial state; ledger+budget event atomicity; make snapshot-commit execution failures recorded/reverted safely; ensure no stale approvals/useful error messages.
-3. OpenAPI conformance test (route/handler inventory vs spec; request/response schema validation) and CI coverage report; make `ui.test` skip/build cleanly from fresh clone; add Dependabot config + `npm audit` in CI.
-4. Dependency scheduler polish: mark dependents `blocked` when a dependency fails/cancels; allow snapshot commit policy for dirty terminated runs (or explicit discard/cleanup flow); add “Ask agent to commit” action; UI settings (budget editing, danger-zone reset, live approval countdown, keyboard tabs, 44px targets, Floor workspace state sync); `::1` base URL handling; auth session cleanup; document or implement `runtimeTarget` semantics.
-5. Refactor `engine.ts` into planned modules behind unchanged ports/contracts; keep boundaries/tests green.
-6. Adapter depth (only with operator sign-off on spend): verify Claude Code live permission-prompt-tool protocol; evaluate Hermes `acp`/structured mode; Codex native approval bridge; consider direct OpenAI-compatible adapter via ADR.
+### P1 — Remaining engineering issues (unchanged, in priority order)
+1. OpenStudio security remediation: dev-toolchain Dependabot alerts (2 critical tinypool RCE, dev-only) — tracked in Kovina Operations `AP-0004`/`T-0007`; triage OpenStudio Dependabot PRs (`T-0006`); upgrade vitest/coverage-v8/transitive deps with full CI.
+2. Resource enforcement + retention: idle/memory/CPU limits via `ProcessHost.sample`, evict `terminalBuffers`, scheduled log/event retention, output byte caps.
+3. Transaction tightening: single transaction for initial `startRun`; ledger+budget atomicity; safe snapshot-commit failure handling; stale approvals/errors.
+4. OpenAPI conformance test, coverage report, `ui.test` fresh-clone behavior; Dependabot config already added.
+5. Scheduler/UI polish (dependents blocked, dirty-run snapshot flow, budget editing, danger-zone, countdown, keyboard tabs, target sizes, Floor state sync, `::1`, auth cleanup, `runtimeTarget`).
+6. Refactor `engine.ts` into planned modules; adapter depth only for DeepSeek/approved providers (e.g., verify `max_tokens_per_request` in DSH profile before live pilot).
 
-### P2 — Cross-platform verification
-1. Run the full test suite + manual checklist (`docs/Platforms.md`) on **macOS** (Keychain via `security`, PTY, T0 opt-in, paths) and **Windows native** (ConPTY, `taskkill`, passphrase vault, path handling, T0 disclosure).
-2. Observe CI matrix green on Ubuntu/macOS/Windows; fix platform failures (tests are already conditional on sandbox tier/`taskkill`).
-3. Design/implement T2 sandbox tiers separately (macOS `sandbox-exec`, Windows AppContainer/Job Object FS boundary), with tests proving negative/positive cases; never claim a tier before it is enforced and labeled.
+### P2 — Cross-platform verification (CI matrix done; local manual checks remain)
+1. GitHub Actions CI matrix is observed green on Ubuntu/macOS/Windows (v0.1.2 main CI and PR #15/#16). Remaining: manual `docs/Platforms.md` checklists on native macOS (Keychain, PTY, T0) and Windows (ConPTY, taskkill, paths) and T2 sandbox tiers (macOS `sandbox-exec`, Windows AppContainer/Job Object) with negative/positive tests; never claim unenforced tiers.
 
-### P3 — GitHub publication (requires operator go-ahead; currently no remote)
-1. Operator reviews repo state and approves publication.
-2. Create remote (`gh repo create sparshsam/openstudio --public --source . --remote origin` or equivalent), confirm license/topics/description, push `main` and tag `v0.1.0` (`git push origin main --tags`).
-3. Observe CI + CodeQL runs on all three OSes; triage Dependabot/alerts; enable branch protection per Kovina practice; add `CITATION`/sponsor/issue templates if desired.
-4. Do not rewrite `v0.1.0`; new work is new commits/tags.
+### P3 — GitHub publication — COMPLETED 2027-01-01
+- Public repo `sparshsam/openstudio`; main + tags v0.1.0/v0.1.1/v0.1.2; branch protection required CI+CodeQL; secret scanning/push protection/Dependabot security updates enabled. Preserve tags/history.
 
-### P4 — Website deployment (requires operator go-ahead)
-1. Preview `web/` locally (`python3 -m http.server 8080 --directory web`); verify links, CSP header/meta, responsive/light-dark, no analytics/scripts/no daemon connection.
-2. Deploy to Cloudflare Pages (`web/` directory, `web/_headers`) at `studio.kovina.org` (design decision) or Vercel static alternative (`web/vercel.json`); configure custom domain/DNS per operator.
-3. Post-deploy audit: every link 200, CSP enforced, assets load, no local API/credential references; optionally add OpenStudio to kovina.org catalog (separate kovina repo change, operator go-ahead).
+### P4 — Website deployment — COMPLETED 2027-01-01
+- Static showcase deployed at https://openstudio-web.vercel.app (HTTP 200, CSP headers verified); `studio.kovina.org` attached; Cloudflare DNS CNAME pending.
 
 ### P5 — Future native clients and capabilities (each requires its own design/approval)
 1. Implement Tauri 2 desktop shell from `src/desktop` scaffolding (supervise daemon, keychain device token, deep links with confirmation, DPI-aware Windows icons, packaging/notarization; Windows default to WSL-hosted daemon).
