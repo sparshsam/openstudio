@@ -143,11 +143,15 @@ See [`SECURITY.md`](SECURITY.md) and [`docs/Security.md`](docs/Security.md). Rep
 
 <p>
   <a href="LICENSE">
-    <img src="https://img.shields.io/badge/License-AGPL_v3-blue" alt="AGPL v3">
+    <img src="https://img.shields.io/badge/License-GPLv3-blue" alt="GPL-3.0-only">
   </a>
 </p>
 
-Kovina is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation.
+This project is licensed under the [GNU General Public License v3.0 only](https://www.gnu.org/licenses/gpl-3.0.html) (GPL-3.0-only). See [LICENSE](LICENSE), [NOTICE](NOTICE), and [TRADEMARKS.md](TRADEMARKS.md).
+
+Copyright © 2026–2027 Sparsh Sam.
+
+Kovina, the Kovina wordmark, application icons, and official visual identities are trademarks and brand assets of Sparsh Sam, All Rights Reserved, and are not licensed under GPL-3.0-only. See [TRADEMARKS.md](TRADEMARKS.md).
 
 ---
 
