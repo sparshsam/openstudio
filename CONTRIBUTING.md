@@ -34,4 +34,4 @@ Node.js >= 22 (LTS), npm workspaces. `scripts/doctor.sh` checks sandbox/keychain
 
 TypeScript strict, ESM, `tsx` for running sources. Prettier + ESLint are configured; run `npm run format` and `npm run lint`.
 
-By contributing you agree your contributions are licensed under AGPL-3.0.
+By contributing you agree your contributions are licensed under GPL-3.0-only.
